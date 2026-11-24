@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react"
 import CtaPill from "../components/CtaPill"
 import TextStack from "../components/TextStack"
 import AmbientDrift from "../intro3/AmbientDrift"
+import { preloadIntroOrbTextures } from "../intro3/orbTextures"
 import { preloadVibeResultVideo } from "../components/vibeResultVideo"
 
 /** The WebGL glass-orb cluster (`three` / `@react-three/fiber`), lazy so the
@@ -42,6 +43,8 @@ export default function IntroScreen({ onCtaClick }: { onCtaClick?: () => void })
     onCtaClickRef.current = onCtaClick
   }, [onCtaClick])
   const [isActivating, setIsActivating] = useState(false)
+
+  useEffect(preloadIntroOrbTextures, [])
 
   // Fetch the Camera Permission orb's video once the Intro is idle, so it's
   // in memory and starts moving as soon as that screen appears (see
