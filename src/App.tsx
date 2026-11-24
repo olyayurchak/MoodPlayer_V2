@@ -69,12 +69,12 @@ function initialScreen(): Screen {
  * that file.
  */
 export default function App() {
-  const { displayedValue: screen, fadeClassName, navigate } = useFadeTransition<Screen>(initialScreen())
+  const { displayedValue: screen, phase, fadeClassName, navigate } = useFadeTransition<Screen>(initialScreen())
   // Owned here (not inside `CameraPermissionScreen`) so the permission
   // state survives every "Scan again" round trip through the Vibe Result
   // screen. Passed down as plain props; `CameraPermissionScreen` never
   // calls `useCameraStream` itself.
-  const { stream, status: cameraStatus, requestAccess, release: releaseCamera } = useCameraStream()
+  const { stream, status: cameraStatus, requestPending, requestAccess, release: releaseCamera } = useCameraStream()
   // The scan camera is only live on the Camera Permission screen: leaving
   // it (scan finished → Vibe Result, or the logo → Intro) stops every
   // track, so it's never running behind Vibe Result or the Player (whose
@@ -84,8 +84,20 @@ export default function App() {
   // and the screen goes straight to scanning, as before.
   useEffect(() => {
     if (screen !== "camera-permission") releaseCamera()
-    else if (cameraStatus === "granted" && !stream) requestAccess()
-  }, [screen, cameraStatus, stream, releaseCamera, requestAccess])
+  }, [screen, releaseCamera])
+
+  useEffect(() => {
+    // Recheck the current screen when an obsolete browser request frees its slot.
+    if (
+      screen === "camera-permission" &&
+      phase !== "exit" &&
+      cameraStatus === "granted" &&
+      !stream &&
+      !requestPending
+    ) {
+      requestAccess()
+    }
+  }, [screen, phase, cameraStatus, stream, requestPending, requestAccess])
   // The one still frame captured the instant scanning completes (see
   // `CameraPermissionScreen`'s `onScanComplete`) — a plain in-memory JPEG
   // data URL, never written to `localStorage`/`sessionStorage`/IndexedDB,
