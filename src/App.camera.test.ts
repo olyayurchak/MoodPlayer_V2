@@ -1,21 +1,29 @@
-import { useCallback, useEffect, useRef, useState, type ReactElement } from "react"
+import { Children, isValidElement, useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import App from "./App"
 import type { CameraStreamStatus } from "./camera/useCameraStream"
+import CameraPermissionCta from "./components/CameraPermissionCta"
+import ScanningCta from "./components/ScanningCta"
+import ScanningVisual from "./components/ScanningVisual"
+import { copy } from "./content/copy"
 import { useFadeTransition } from "./hooks/useFadeTransition"
+import CameraPermissionScreen from "./screens/CameraPermissionScreen"
 
 vi.mock("react", async (importOriginal) => ({
   ...await importOriginal<typeof import("react")>(),
   useCallback: vi.fn(),
   useEffect: vi.fn(),
+  useLayoutEffect: vi.fn(),
   useRef: vi.fn(),
   useState: vi.fn(),
 }))
 vi.mock("./hooks/useFadeTransition", () => ({ useFadeTransition: vi.fn() }))
 vi.mock("./screens/IntroScreen", () => ({ default: () => null }))
-vi.mock("./screens/CameraPermissionScreen", () => ({ default: () => null }))
 vi.mock("./screens/VibeResultScreen", () => ({ default: () => null }))
 vi.mock("./screens/PlayerScreen", () => ({ default: () => null }))
+vi.mock("./components/CameraPermissionVisual", () => ({ default: () => null }))
+vi.mock("./components/ScanningVisual", () => ({ default: () => null }))
+vi.mock("./camera/useFaceLandmarker", () => ({ preloadFaceLandmarker: vi.fn() }))
 
 type Effect = Parameters<typeof useEffect>[0]
 type Dependencies = Parameters<typeof useEffect>[1]
@@ -23,6 +31,7 @@ type ScreenProps = {
   cameraStatus?: CameraStreamStatus
   stream?: MediaStream | null
   requestAccess?: () => void
+  suggestedMood?: string
 }
 type AppTree = ReactElement<{ children: ReactElement<{ children: ReactElement<ScreenProps> }> }>
 
@@ -40,12 +49,24 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function mountApp() {
+function findProps<P>(tree: ReactNode, type: ReactElement<P>["type"]): P | undefined {
+  if (!isValidElement<{ children?: ReactNode }>(tree)) return undefined
+  if (tree.type === type) return tree.props as P
+  for (const child of Children.toArray(tree.props.children)) {
+    const props = findProps<P>(child, type)
+    if (props) return props
+  }
+}
+
+function mountApp(renderScanScreen = false) {
   const state: unknown[] = []
   const refs: Array<{ current: unknown }> = []
   const callbacks: Array<{ callback: Function; deps: Dependencies }> = []
   const effects: Array<{ deps: Dependencies; cleanup?: ReturnType<Effect> }> = []
   const pendingEffects: Array<() => void> = []
+  const pendingLayoutEffects: Array<() => void> = []
+  const frameCallbacks = new Map<number, FrameRequestCallback>()
+  let nextFrame = 0
   let stateIndex = 0
   let refIndex = 0
   let callbackIndex = 0
@@ -54,6 +75,7 @@ function mountApp() {
   let screen = "camera-permission"
   let phase: ReturnType<typeof useFadeTransition>["phase"] = "none"
   let screenProps: ScreenProps = {}
+  let scanTree: ReactNode
 
   // Only the renderer and fade boundary are mocked. App and the camera hook
   // run their real effects, in order, after a batch of state updates.
@@ -75,16 +97,18 @@ function mountApp() {
     if (!previous || dependenciesChanged(previous.deps, deps)) callbacks[index] = { callback, deps }
     return callbacks[index].callback
   })
-  vi.mocked(useEffect).mockImplementation((effect, deps) => {
+  function scheduleEffect(effect: Effect, deps: Dependencies, queue: Array<() => void>) {
     const index = effectIndex++
     const previous = effects[index]
     if (!previous || dependenciesChanged(previous.deps, deps)) {
-      pendingEffects.push(() => {
+      queue.push(() => {
         previous?.cleanup?.()
         effects[index] = { deps, cleanup: effect() }
       })
     }
-  })
+  }
+  vi.mocked(useEffect).mockImplementation((effect, deps) => scheduleEffect(effect, deps, pendingEffects))
+  vi.mocked(useLayoutEffect).mockImplementation((effect, deps) => scheduleEffect(effect, deps, pendingLayoutEffects))
   const navigate = vi.fn()
   const requests: Array<{
     resolve: (stream: MediaStream) => void
@@ -101,8 +125,13 @@ function mountApp() {
     requests.push({ resolve, reject, promise })
     return promise
   })
-  vi.stubGlobal("window", { location: { search: "" } })
+  vi.stubGlobal("window", { location: { search: "" }, setTimeout, clearTimeout })
   vi.stubGlobal("navigator", { mediaDevices: { getUserMedia } })
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+    frameCallbacks.set(++nextFrame, callback)
+    return nextFrame
+  })
+  vi.stubGlobal("cancelAnimationFrame", (id: number) => frameCallbacks.delete(id))
   unmountApp = () => effects.forEach(({ cleanup }) => cleanup?.())
 
   function flush() {
@@ -114,19 +143,42 @@ function mountApp() {
       vi.mocked(useFadeTransition).mockReturnValue({ displayedValue: screen, phase, fadeClassName: "", navigate })
       const tree = App() as AppTree
       screenProps = tree.props.children.props.children.props
+      if (renderScanScreen && screen === "camera-permission") {
+        vi.mocked(useFadeTransition).mockReturnValue({
+          displayedValue: screenProps.cameraStatus === "granted" ? "scanning" : "permission",
+          phase: "none",
+          fadeClassName: "",
+          navigate: navigateScan,
+        })
+        scanTree = CameraPermissionScreen(screenProps as ComponentProps<typeof CameraPermissionScreen>)
+      }
+      for (const effect of pendingLayoutEffects.splice(0)) effect()
       for (const effect of pendingEffects.splice(0)) effect()
     }
   }
+  const navigateScan = vi.fn()
   flush()
 
   return {
     getUserMedia,
+    navigate,
+    flush,
     get camera() { return screenProps },
+    get visual() { return findProps<ComponentProps<typeof ScanningVisual>>(scanTree, ScanningVisual) },
+    get scanCta() { return findProps<ComponentProps<typeof ScanningCta>>(scanTree, ScanningCta) },
+    get recoveryCta() { return findProps<ComponentProps<typeof CameraPermissionCta>>(scanTree, CameraPermissionCta) },
+    get heading() { return findProps<{ children: string }>(scanTree, "h1")?.children },
+    tick(now: number, render = true) {
+      const callbacks = [...frameCallbacks.values()]
+      frameCallbacks.clear()
+      for (const callback of callbacks) callback(now)
+      if (render) flush()
+    },
     allowCamera() {
       screenProps.requestAccess!()
       flush()
     },
-    display(next: "intro" | "camera-permission") {
+    display(next: "intro" | "camera-permission" | "vibe-result") {
       screen = next
       phase = "none"
       dirty = true
@@ -217,5 +269,121 @@ describe("App scan camera reacquisition", () => {
     const obsolete = await app.grant(1)
     for (const track of obsolete.tracks) expect(track.stop).toHaveBeenCalledOnce()
     expect(app.getUserMedia).toHaveBeenCalledTimes(2)
+  })
+})
+
+async function startScan() {
+  const app = mountApp(true)
+  app.allowCamera()
+  const initial = await app.grant(0)
+  expect(app.visual?.stream).toBe(initial.stream)
+  return { app, initial }
+}
+
+describe("terminal face processing failure", () => {
+  it("stops the camera on initialization failure and waits for a fresh grant after Try Again", async () => {
+    const { app, initial } = await startScan()
+    const failed = app.visual!
+    failed.onFaceStatusChange?.("loading")
+    failed.onFaceStatusChange?.("error")
+    failed.onFaceStatusChange?.("error")
+    app.flush()
+
+    for (const track of initial.tracks) expect(track.stop).toHaveBeenCalledOnce()
+    expect(app.camera.stream).toBeNull()
+    expect(app.camera.cameraStatus).toBe("granted")
+    expect(app.visual).toBeUndefined()
+    expect(app.heading).toBe(copy.cameraPermission.errorMediaPipeHeading)
+    expect(app.getUserMedia).toHaveBeenCalledOnce()
+    expect(app.navigate).not.toHaveBeenCalled()
+
+    app.recoveryCta?.onClick?.()
+    app.recoveryCta?.onClick?.()
+    app.flush()
+    expect(app.getUserMedia).toHaveBeenCalledTimes(2)
+    expect(app.visual).toBeUndefined()
+    expect(app.recoveryCta?.disabled).toBe(true)
+    expect(app.heading).toBe(copy.cameraPermission.errorMediaPipeHeading)
+
+    const replacement = await app.grant(1)
+    expect(app.visual?.stream).toBe(replacement.stream)
+    expect(app.scanCta?.progress).toBe(0)
+  })
+
+  it("discards failed inference progress and samples even when completion is already queued", async () => {
+    const { app, initial } = await startScan()
+    app.visual?.onFaceStatusChange?.("tracking")
+    app.visual?.onValidScanChange?.(true)
+    app.flush()
+    const failed = app.visual!
+    const smile = { mouthSmileLeft: 1, mouthSmileRight: 1 }
+    failed.onBlendshapesChange?.(smile)
+    app.tick(0)
+    app.tick(3000)
+    expect(app.scanCta?.progress).toBeCloseTo(2 / 3)
+    app.tick(4500, false)
+    failed.onFaceStatusChange?.("error")
+    app.flush()
+
+    for (const track of initial.tracks) expect(track.stop).toHaveBeenCalledOnce()
+    expect(app.navigate).not.toHaveBeenCalled()
+    expect(app.getUserMedia).toHaveBeenCalledOnce()
+    app.recoveryCta?.onClick?.()
+    app.flush()
+    await app.grant(1)
+    expect(app.scanCta?.progress).toBe(0)
+
+    app.visual?.onValidScanChange?.(true)
+    app.flush()
+    failed.onBlendshapesChange?.(smile)
+    failed.onValidScanChange?.(false)
+    failed.onFaceStatusChange?.("error")
+    app.flush()
+    app.tick(6000)
+    app.tick(10499)
+    expect(app.navigate).not.toHaveBeenCalled()
+    app.tick(10500)
+
+    expect(app.navigate).toHaveBeenCalledExactlyOnceWith("vibe-result")
+    app.display("vibe-result")
+    expect(app.camera.suggestedMood).toBe("chill")
+  })
+
+  it("keeps a denied retry explicit and preserves the permission recovery copy", async () => {
+    const { app } = await startScan()
+    app.visual?.onFaceStatusChange?.("error")
+    app.flush()
+    app.recoveryCta?.onClick?.()
+    app.flush()
+    await app.deny(1)
+
+    expect(app.heading).toBe(copy.cameraPermission.errorDeniedHeading)
+    expect(app.visual).toBeUndefined()
+    expect(app.getUserMedia).toHaveBeenCalledTimes(2)
+    app.recoveryCta?.onClick?.()
+    app.flush()
+    expect(app.getUserMedia).toHaveBeenCalledTimes(3)
+  })
+
+  it("pauses for missing face or invalid pose without releasing the camera", async () => {
+    const { app, initial } = await startScan()
+    app.visual?.onValidScanChange?.(true)
+    app.flush()
+    app.tick(0)
+    app.tick(1000)
+    app.visual?.onFaceStatusChange?.("no-face")
+    app.visual?.onValidScanChange?.(false)
+    app.flush()
+    app.tick(10000)
+    app.visual?.onFaceStatusChange?.("tracking")
+    app.visual?.onValidScanChange?.(false)
+    app.flush()
+    app.tick(15000)
+
+    expect(app.scanCta?.progress).toBeCloseTo(1000 / 4500)
+    expect(app.visual?.stream).toBe(initial.stream)
+    for (const track of initial.tracks) expect(track.stop).not.toHaveBeenCalled()
+    expect(app.getUserMedia).toHaveBeenCalledOnce()
+    expect(app.navigate).not.toHaveBeenCalled()
   })
 })

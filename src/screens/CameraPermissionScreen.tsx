@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import AppBackground from "../components/AppBackground"
 import MoodPlayerLogo from "../components/MoodPlayerLogo"
 import CameraPermissionVisual from "../components/CameraPermissionVisual"
@@ -9,7 +9,7 @@ import { cameraPermissionFeatures } from "../data/cameraPermissionFeatures"
 import { copy as t } from "../content/copy"
 import type { CameraStreamStatus } from "../camera/useCameraStream"
 import { useScanProgress } from "../camera/useScanProgress"
-import { preloadFaceLandmarker, type FaceLandmarkerStatus } from "../camera/useFaceLandmarker"
+import { preloadFaceLandmarker, type ExpressionSnapshot, type FaceLandmarkerStatus } from "../camera/useFaceLandmarker"
 import { useExpressionSampler } from "../camera/useExpressionSampler"
 import type { MoodId } from "../data/moods"
 import { useFadeTransition } from "../hooks/useFadeTransition"
@@ -188,7 +188,9 @@ const REQUESTING_LABEL_DELAY_MS = 700
 export default function CameraPermissionScreen({
   stream,
   cameraStatus,
+  requestPending,
   requestAccess,
+  onScanFailure,
   onScanComplete,
   onLogoClick,
 }: {
@@ -196,7 +198,9 @@ export default function CameraPermissionScreen({
    *  on why. */
   stream: MediaStream | null
   cameraStatus: CameraStreamStatus
+  requestPending: boolean
   requestAccess: () => void
+  onScanFailure: () => void
   /** Fires once, the instant scanning's own completed state is first
    *  reached — see the doc comment above. `App.tsx` uses this to trigger
    *  the automatic Scanning → Vibe Result transition, and to receive both
@@ -210,6 +214,16 @@ export default function CameraPermissionScreen({
   onLogoClick?: () => void
 }) {
   const scanningVisualRef = useRef<ScanningVisualHandle>(null)
+  const scanAttemptRef = useRef(0)
+  const mountedRef = useRef(false)
+  const [scanResetKey, setScanResetKey] = useState(0)
+
+  useLayoutEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   // See the doc comment above — a local fade, not a top-level screen
   // swap, so the `stream` this component receives (owned in `App.tsx`)
@@ -240,14 +254,11 @@ export default function CameraPermissionScreen({
   useEffect(() => {
     if (cameraStatus === "denied") setErrorKind("denied")
     else if (cameraStatus === "unavailable" || cameraStatus === "error") setErrorKind("unavailable")
-    else if (cameraStatus === "granted") {
-      // Only clear a camera-side error here — a `"mediapipe"` error is
-      // this screen's own separate concern (see the doc comment above)
-      // and must never be silently cleared just because the *camera*
-      // happens to still be granted.
-      setErrorKind((prev) => (prev === "denied" || prev === "unavailable" ? null : prev))
+    else if (cameraStatus === "granted" && stream && scanAttemptRef.current === scanResetKey) {
+      // After Try Again, wait for the replacement stream before clearing recovery.
+      setErrorKind(null)
     }
-  }, [cameraStatus])
+  }, [cameraStatus, stream, scanResetKey])
 
   useEffect(() => {
     if (cameraStatus === "granted") navigateCameraFade("scanning")
@@ -270,33 +281,25 @@ export default function CameraPermissionScreen({
   // stable callback (`useCallback`) so that effect doesn't re-run merely
   // because this component re-rendered.
   const [isValidScanning, setIsValidScanning] = useState(false)
-  const handleValidScanChange = useCallback((next: boolean) => setIsValidScanning(next), [])
-  // Bumped only by a MediaPipe-error "Try Again" (see `handleTryAgain`
-  // below) — forces `useScanProgress` to reset accumulated progress back
-  // to `0%` for that one retry path specifically. Never touched by the
-  // normal no-face pause/resume, camera-permission retry, or the initial
-  // grant — see `useScanProgress`'s own `resetKey` doc comment.
-  const [scanResetKey, setScanResetKey] = useState(0)
+  const isCurrentScan = useCallback(
+    () => mountedRef.current && isScanning && !!stream && scanAttemptRef.current === scanResetKey,
+    [isScanning, stream, scanResetKey],
+  )
+  const handleValidScanChange = useCallback((next: boolean) => {
+    if (isCurrentScan()) setIsValidScanning(next)
+  }, [isCurrentScan])
+  const canAccumulateScan = isScanning && !!stream && isValidScanning
   const { progress: scanProgress, completed: scanCompleted } = useScanProgress(
-    isValidScanning,
+    canAccumulateScan,
     SCAN_DURATION_MS,
     scanResetKey,
   )
 
-  // Real expression sampling + mood classification — reuses
-  // `isValidScanning` and `scanResetKey` verbatim so a MediaPipe retry
-  // clears stale samples in lockstep with `useScanProgress` resetting
-  // progress, with no separate reset plumbing. `recordSample` is passed
-  // straight through to `ScanningVisual` as `onBlendshapesChange` below —
-  // deliberately *not* mirrored into a `blendshapes` state here first (an
-  // earlier version did, which caused a real "Maximum update depth
-  // exceeded" crash during continuous scanning: blendshapes change on
-  // essentially every frame, and `setState`-ing that here on every frame
-  // cascaded back down into `ScanningVisual` every frame too). See
-  // `useExpressionSampler`'s own doc comment for the full explanation,
-  // including why `getAnalysis` is a synchronous on-demand function
-  // rather than similarly-mirrored state.
-  const { recordSample, getAnalysis } = useExpressionSampler(isValidScanning, scanResetKey, scanCompleted)
+  // Reset scan progress and buffered expression samples together on retry.
+  const { recordSample, getAnalysis } = useExpressionSampler(canAccumulateScan, scanResetKey, scanCompleted)
+  const handleBlendshapesChange = useCallback((blendshapes: ExpressionSnapshot | null) => {
+    if (isCurrentScan()) recordSample(blendshapes)
+  }, [isCurrentScan, recordSample])
 
   // Reports this mounted `ScanningVisual` instance's own MediaPipe status —
   // see `CameraErrorKind`'s doc comment above. Only a transition *into*
@@ -304,11 +307,15 @@ export default function CameraPermissionScreen({
   // existing handling entirely inside `ScanningVisual` (its `caption`),
   // so this effect has nothing to do for those beyond the no-op branch.
   const handleFaceStatusChange = useCallback((status: FaceLandmarkerStatus) => {
-    if (status === "error") setErrorKind("mediapipe")
-  }, [])
+    if (status !== "error" || !isCurrentScan()) return
+    scanAttemptRef.current++
+    setIsValidScanning(false)
+    setErrorKind("mediapipe")
+    onScanFailure()
+  }, [isCurrentScan, onScanFailure])
 
   useEffect(() => {
-    if (!scanCompleted) return
+    if (!scanCompleted || !isCurrentScan()) return
     const capturedFrame = scanningVisualRef.current?.captureFrame() ?? null
     // `getAnalysis()` is a synchronous, on-demand read of this scan's own
     // accumulated samples (see `useExpressionSampler`'s own doc comment)
@@ -317,22 +324,9 @@ export default function CameraPermissionScreen({
     // race between this effect and `useExpressionSampler`'s internal one.
     const { mood } = getAnalysis()
     onScanComplete?.(capturedFrame, mood)
-    // `scanCompleted` only ever goes false → true once per mount (see
-    // `useScanProgress`'s own "terminal state" doc comment) — no need to
-    // guard against firing more than once here beyond that.
-  }, [scanCompleted, onScanComplete, getAnalysis])
+  }, [scanCompleted, isCurrentScan, onScanComplete, getAnalysis])
 
-  // Delays the CTA's `requestingLabel` behind `REQUESTING_LABEL_DELAY_MS`
-  // (see that constant's own doc comment) — `disabled` below stays tied
-  // directly to `cameraStatus === "requesting"` and is unaffected, so
-  // duplicate-click prevention is still immediate; only the label text is
-  // deferred. Re-arms independently on every fresh `"requesting"` entry
-  // (the initial "Allow Camera" click and every "Try Again" retry alike,
-  // since a retry re-enters `"requesting"` the same way — see
-  // `handleTryAgain` below), and the timer is cleared the instant
-  // `cameraStatus` leaves `"requesting"` for any reason (resolved,
-  // rejected, or this component unmounting), so a stale timeout can never
-  // flip this back on after the fact.
+  // Keep the existing delayed requesting label for permission requests.
   const [showRequestingLabel, setShowRequestingLabel] = useState(false)
   useEffect(() => {
     if (cameraStatus !== "requesting") {
@@ -343,43 +337,12 @@ export default function CameraPermissionScreen({
     return () => window.clearTimeout(timerId)
   }, [cameraStatus])
 
-  // `Try Again`'s one handler, doing whichever retry actually applies to
-  // the current `errorKind`:
-  // - camera errors (`"denied"`/`"unavailable"`) call the exact same
-  //   `requestAccess` the original "Allow Camera" button calls — already
-  //   guarded against a duplicate concurrent `getUserMedia` call by
-  //   `useCameraStream` itself (its own `requestInFlightRef`/`streamRef`
-  //   checks), and against a repeated *automatic* prompt by design (this
-  //   is only ever called from a real click). `errorKind` itself isn't
-  //   cleared here — the `cameraStatus` effect above clears it once the
-  //   retried request actually resolves (to `"granted"`), so the error
-  //   copy stays visible (CTA disabled meanwhile, see the `disabled` prop
-  //   below) rather than flashing back to the original prompt copy for
-  //   the request's duration.
-  // - a `"mediapipe"` error instead clears `errorKind` directly, which
-  //   flips `isScanning` back to `true` — switching the left visual/CTA
-  //   slot from `CameraPermissionVisual` back to a *brand-new*
-  //   `ScanningVisual` element (a different component at that tree
-  //   position always fully unmounts the old one and mounts a fresh
-  //   instance, exactly like the original permission→scanning swap
-  //   already relies on), which itself re-runs `useFaceLandmarker`'s setup
-  //   from scratch — a real MediaPipe re-init, not a patched-up reuse of
-  //   the failed instance. The camera `MediaStream` itself is untouched
-  //   either way (still owned in `App.tsx`), so this never re-requests
-  //   camera access. Also bumps `scanResetKey` — without this,
-  //   `useScanProgress`'s own accumulator (a ref, untouched by
-  //   `ScanningVisual` remounting since it lives in *this* component, not
-  //   that one) would silently carry over whatever progress had already
-  //   accumulated before the failure, so a retried scan could complete
-  //   almost immediately instead of genuinely starting over at `0%`.
+  // Camera errors and failed scans both retry through the camera owner.
   const handleTryAgain = useCallback(() => {
-    if (errorKind === "mediapipe") {
-      setErrorKind(null)
-      setScanResetKey((key) => key + 1)
-    } else {
-      requestAccess()
-    }
-  }, [errorKind, requestAccess])
+    if (requestPending) return
+    if (errorKind === "mediapipe") setScanResetKey(scanAttemptRef.current)
+    requestAccess()
+  }, [errorKind, requestPending, requestAccess])
 
   const heading =
     errorKind === "denied"
@@ -397,14 +360,6 @@ export default function CameraPermissionScreen({
         : errorKind === "mediapipe"
           ? t.cameraPermission.errorMediaPipeSubtitle
           : t.cameraPermission.body
-  // `showRequestingLabel` (delayed, see its own effect above) wins over
-  // the error-recovery label: a "Try Again" retry still goes through
-  // `requestAccess`/`getUserMedia`, so it passes through
-  // `cameraStatus === "requesting"` the same as the original "Allow
-  // Camera" click does — this CTA's `disabled` prop already covers that
-  // window (see below) immediately; the label itself only switches once
-  // the delay elapses, so a fast retry keeps showing "Try Again" rather
-  // than flashing "Requesting access…" for an instant.
   const ctaLabel =
     showRequestingLabel
       ? t.cameraPermission.requestingLabel
@@ -436,7 +391,7 @@ export default function CameraPermissionScreen({
                 stream={stream}
                 onValidScanChange={handleValidScanChange}
                 onFaceStatusChange={handleFaceStatusChange}
-                onBlendshapesChange={recordSample}
+                onBlendshapesChange={handleBlendshapesChange}
               />
             ) : (
               <CameraPermissionVisual />
@@ -490,7 +445,7 @@ export default function CameraPermissionScreen({
               ) : (
                 <CameraPermissionCta
                   onClick={ctaOnClick}
-                  disabled={cameraStatus === "requesting"}
+                  disabled={cameraStatus === "requesting" || (errorKind === "mediapipe" && requestPending)}
                   label={ctaLabel}
                 />
               )}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import IntroScreen from "./screens/IntroScreen"
 import CameraPermissionScreen from "./screens/CameraPermissionScreen"
 import VibeResultScreen from "./screens/VibeResultScreen"
@@ -75,6 +75,7 @@ export default function App() {
   // screen. Passed down as plain props; `CameraPermissionScreen` never
   // calls `useCameraStream` itself.
   const { stream, status: cameraStatus, requestPending, requestAccess, release: releaseCamera } = useCameraStream()
+  const scanFailedRef = useRef(false)
   // The scan camera is only live on the Camera Permission screen: leaving
   // it (scan finished → Vibe Result, or the logo → Intro) stops every
   // track, so it's never running behind Vibe Result or the Player (whose
@@ -83,7 +84,10 @@ export default function App() {
   // re-acquires it without a new prompt (the browser remembers the grant)
   // and the screen goes straight to scanning, as before.
   useEffect(() => {
-    if (screen !== "camera-permission") releaseCamera()
+    if (screen !== "camera-permission") {
+      scanFailedRef.current = false
+      releaseCamera()
+    }
   }, [screen, releaseCamera])
 
   useEffect(() => {
@@ -92,12 +96,25 @@ export default function App() {
       screen === "camera-permission" &&
       phase !== "exit" &&
       cameraStatus === "granted" &&
+      !scanFailedRef.current &&
       !stream &&
       !requestPending
     ) {
       requestAccess()
     }
   }, [screen, phase, cameraStatus, stream, requestPending, requestAccess])
+
+  const handleScanFailure = useCallback(() => {
+    if (screen !== "camera-permission" || scanFailedRef.current) return
+    scanFailedRef.current = true
+    releaseCamera()
+  }, [screen, releaseCamera])
+
+  const handleCameraRequest = useCallback(() => {
+    if (screen !== "camera-permission" || phase === "exit") return
+    scanFailedRef.current = false
+    requestAccess()
+  }, [screen, phase, requestAccess])
   // The one still frame captured the instant scanning completes (see
   // `CameraPermissionScreen`'s `onScanComplete`) — a plain in-memory JPEG
   // data URL, never written to `localStorage`/`sessionStorage`/IndexedDB,
@@ -134,7 +151,7 @@ export default function App() {
 
   const handleScanComplete = useCallback(
     (capturedFrameArg: string | null, mood: MoodId) => {
-      if (screen !== "camera-permission") return
+      if (screen !== "camera-permission" || scanFailedRef.current) return
       setCapturedFrame(capturedFrameArg)
       setSuggestedMood(mood)
       navigate("vibe-result")
@@ -221,7 +238,9 @@ export default function App() {
           <CameraPermissionScreen
             stream={stream}
             cameraStatus={cameraStatus}
-            requestAccess={requestAccess}
+            requestAccess={handleCameraRequest}
+            requestPending={requestPending}
+            onScanFailure={handleScanFailure}
             onScanComplete={handleScanComplete}
             onLogoClick={handleLogoClick}
           />
