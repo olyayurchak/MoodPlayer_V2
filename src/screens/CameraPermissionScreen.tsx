@@ -187,6 +187,7 @@ const REQUESTING_LABEL_DELAY_MS = 700
  */
 export default function CameraPermissionScreen({
   stream,
+  isStreamCurrent,
   cameraStatus,
   requestPending,
   requestAccess,
@@ -197,6 +198,7 @@ export default function CameraPermissionScreen({
   /** Owned by `App.tsx`, not this component — see the doc comment above
    *  on why. */
   stream: MediaStream | null
+  isStreamCurrent: (stream: MediaStream) => boolean
   cameraStatus: CameraStreamStatus
   requestPending: boolean
   requestAccess: () => void
@@ -282,8 +284,13 @@ export default function CameraPermissionScreen({
   // because this component re-rendered.
   const [isValidScanning, setIsValidScanning] = useState(false)
   const isCurrentScan = useCallback(
-    () => mountedRef.current && isScanning && !!stream && scanAttemptRef.current === scanResetKey,
-    [isScanning, stream, scanResetKey],
+    () =>
+      mountedRef.current &&
+      isScanning &&
+      !!stream &&
+      isStreamCurrent(stream) &&
+      scanAttemptRef.current === scanResetKey,
+    [isScanning, stream, isStreamCurrent, scanResetKey],
   )
   const handleValidScanChange = useCallback((next: boolean) => {
     if (isCurrentScan()) setIsValidScanning(next)
@@ -340,9 +347,13 @@ export default function CameraPermissionScreen({
   // Camera errors and failed scans both retry through the camera owner.
   const handleTryAgain = useCallback(() => {
     if (requestPending) return
-    if (errorKind === "mediapipe") setScanResetKey(scanAttemptRef.current)
+    // MediaPipe failure already invalidated its attempt. Camera loss
+    // invalidates the owned stream immediately, then resets the scan here.
+    if (scanAttemptRef.current === scanResetKey) scanAttemptRef.current++
+    setScanResetKey(scanAttemptRef.current)
+    setIsValidScanning(false)
     requestAccess()
-  }, [errorKind, requestPending, requestAccess])
+  }, [scanResetKey, requestPending, requestAccess])
 
   const heading =
     errorKind === "denied"

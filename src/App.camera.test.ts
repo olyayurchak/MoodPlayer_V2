@@ -190,8 +190,11 @@ function mountApp(renderScanScreen = false) {
       flush()
     },
     async grant(index: number) {
-      const tracks = [{ stop: vi.fn() }, { stop: vi.fn() }]
-      const stream = { getTracks: () => tracks } as unknown as MediaStream
+      const tracks = Array.from({ length: 2 }, () => {
+        const track = Object.assign(new EventTarget(), { readyState: "live" })
+        return Object.assign(track, { stop: vi.fn(() => { track.readyState = "ended" }) })
+      })
+      const stream = { getTracks: () => tracks, getVideoTracks: () => tracks } as unknown as MediaStream
       requests[index].resolve(stream)
       await requests[index].promise
       flush()
@@ -385,5 +388,74 @@ describe("terminal face processing failure", () => {
     for (const track of initial.tracks) expect(track.stop).not.toHaveBeenCalled()
     expect(app.getUserMedia).toHaveBeenCalledOnce()
     expect(app.navigate).not.toHaveBeenCalled()
+  })
+})
+
+describe("unexpected scan camera termination", () => {
+  it("blocks queued completion and starts a clean scan only after an explicit replacement grant", async () => {
+    const { app, initial } = await startScan()
+    app.visual?.onValidScanChange?.(true)
+    app.flush()
+    const interrupted = app.visual!
+    const smile = { mouthSmileLeft: 1, mouthSmileRight: 1 }
+    interrupted.onBlendshapesChange?.(smile)
+    app.tick(0)
+    app.tick(3000)
+    expect(app.scanCta?.progress).toBeCloseTo(2 / 3)
+
+    // Track state changes before the browser delivers its queued event.
+    initial.tracks[0].readyState = "ended"
+    app.tick(4500)
+    expect(app.navigate).not.toHaveBeenCalled()
+    initial.tracks[0].dispatchEvent(new Event("ended"))
+    app.flush()
+
+    expect(app.camera.stream).toBeNull()
+    expect(app.camera.cameraStatus).toBe("unavailable")
+    expect(app.heading).toBe(copy.cameraPermission.errorUnavailableHeading)
+    expect(app.visual).toBeUndefined()
+    for (const track of initial.tracks) expect(track.stop).toHaveBeenCalledOnce()
+    expect(app.getUserMedia).toHaveBeenCalledOnce()
+
+    app.recoveryCta?.onClick?.()
+    app.recoveryCta?.onClick?.()
+    app.flush()
+    expect(app.getUserMedia).toHaveBeenCalledTimes(2)
+    expect(app.visual).toBeUndefined()
+    const replacement = await app.grant(1)
+    expect(app.visual?.stream).toBe(replacement.stream)
+    expect(app.scanCta?.progress).toBe(0)
+
+    app.visual?.onValidScanChange?.(true)
+    app.flush()
+    interrupted.onBlendshapesChange?.(smile)
+    interrupted.onValidScanChange?.(false)
+    interrupted.onFaceStatusChange?.("error")
+    app.flush()
+    app.tick(6000)
+    app.tick(10499)
+    expect(app.navigate).not.toHaveBeenCalled()
+    app.tick(10500)
+
+    expect(app.navigate).toHaveBeenCalledExactlyOnceWith("vibe-result")
+    app.display("vibe-result")
+    expect(app.camera.suggestedMood).toBe("chill")
+  })
+
+  it("keeps a denied track-loss retry explicit", async () => {
+    const { app, initial } = await startScan()
+    initial.tracks[1].readyState = "ended"
+    initial.tracks[1].dispatchEvent(new Event("ended"))
+    app.flush()
+    app.recoveryCta?.onClick?.()
+    app.flush()
+    await app.deny(1)
+
+    expect(app.heading).toBe(copy.cameraPermission.errorDeniedHeading)
+    expect(app.visual).toBeUndefined()
+    expect(app.getUserMedia).toHaveBeenCalledTimes(2)
+    app.recoveryCta?.onClick?.()
+    app.flush()
+    expect(app.getUserMedia).toHaveBeenCalledTimes(3)
   })
 })

@@ -11,8 +11,17 @@ vi.mock("react", async (importOriginal) => ({
 }))
 
 function fakeStream() {
-  const tracks = [{ stop: vi.fn() }, { stop: vi.fn() }]
-  const stream = { getTracks: () => tracks } as unknown as MediaStream
+  const tracks = Array.from({ length: 2 }, () => {
+    const track = Object.assign(new EventTarget(), { readyState: "live" })
+    return Object.assign(track, {
+      stop: vi.fn(() => { track.readyState = "ended" }),
+      end() {
+        track.readyState = "ended"
+        track.dispatchEvent(new Event("ended"))
+      },
+    })
+  })
+  const stream = { getTracks: () => tracks, getVideoTracks: () => tracks } as unknown as MediaStream
   return { stream, tracks }
 }
 
@@ -97,6 +106,84 @@ function mountCamera(apiAvailable = true) {
 }
 
 describe("scan camera request ownership", () => {
+  it("clears an unexpectedly ended stream and allows a fresh explicit request", async () => {
+    const camera = mountCamera()
+    const current = fakeStream()
+    camera.requestAccess()
+    await camera.grant(0, current.stream)
+
+    current.tracks[0].end()
+    current.tracks[1].dispatchEvent(new Event("ended"))
+    expect(camera.getStatus()).toBe("unavailable")
+    expect(camera.setStream).toHaveBeenLastCalledWith(null)
+    expectStopped(current.tracks)
+    expect(camera.setStatus.mock.calls.filter(([status]) => status === "unavailable")).toHaveLength(1)
+    expect(camera.getUserMedia).toHaveBeenCalledOnce()
+    camera.requestAccess()
+    expect(camera.getUserMedia).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(["release", "unmount"] as const)("removes track listeners before stopping tracks on %s", async (close) => {
+    const camera = mountCamera()
+    const current = fakeStream()
+    const listeners = current.tracks.map((track) => ({
+      add: vi.spyOn(track, "addEventListener"),
+      remove: vi.spyOn(track, "removeEventListener"),
+    }))
+    camera.requestAccess()
+    await camera.grant(0, current.stream)
+    camera[close]()
+
+    for (const [index, { add, remove }] of listeners.entries()) {
+      expect(add).toHaveBeenCalledOnce()
+      expect(remove).toHaveBeenCalledExactlyOnceWith("ended", add.mock.calls[0][1])
+      expect(remove.mock.invocationCallOrder[0]).toBeLessThan(current.tracks[index].stop.mock.invocationCallOrder[0])
+    }
+    expectStopped(current.tracks)
+    expect(camera.getStatus()).toBe("granted")
+    expect(camera.isStreamCurrent(current.stream)).toBe(false)
+  })
+
+  it("ignores an old track event after a replacement stream is owned", async () => {
+    const camera = mountCamera()
+    const old = fakeStream()
+    const listener = vi.spyOn(old.tracks[0], "addEventListener")
+    camera.requestAccess()
+    await camera.grant(0, old.stream)
+    old.tracks[0].end()
+    camera.requestAccess()
+    const replacement = fakeStream()
+    await camera.grant(1, replacement.stream)
+
+    old.tracks[0].dispatchEvent(new Event("ended"))
+    // Also simulate a stale callback that was retained before listener removal.
+    const obsoleteHandler = listener.mock.calls[0][1] as EventListener
+    obsoleteHandler(new Event("ended"))
+    expectStopped(old.tracks)
+    expect(camera.getStatus()).toBe("granted")
+    expect(camera.isStreamCurrent(replacement.stream)).toBe(true)
+    expect(camera.setStream).toHaveBeenLastCalledWith(replacement.stream)
+    for (const track of replacement.tracks) expect(track.stop).not.toHaveBeenCalled()
+
+    replacement.tracks[1].end()
+    expectStopped(replacement.tracks)
+    expect(camera.getStatus()).toBe("unavailable")
+  })
+
+  it("rejects a grant with a video track that already ended", async () => {
+    const camera = mountCamera()
+    const unusable = fakeStream()
+    unusable.tracks[0].end()
+    camera.requestAccess()
+    await camera.grant(0, unusable.stream)
+
+    expect(camera.getStatus()).toBe("unavailable")
+    expect(camera.setStream).not.toHaveBeenCalledWith(unusable.stream)
+    expect(camera.setStatus).not.toHaveBeenCalledWith("granted")
+    expectStopped(unusable.tracks)
+    expect(camera.isStreamCurrent(unusable.stream)).toBe(false)
+  })
+
   it("publishes the expected stream on a current video-only grant", async () => {
     const camera = mountCamera()
     const { stream, tracks } = fakeStream()

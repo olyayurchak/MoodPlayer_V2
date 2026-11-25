@@ -74,7 +74,14 @@ export default function App() {
   // state survives every "Scan again" round trip through the Vibe Result
   // screen. Passed down as plain props; `CameraPermissionScreen` never
   // calls `useCameraStream` itself.
-  const { stream, status: cameraStatus, requestPending, requestAccess, release: releaseCamera } = useCameraStream()
+  const {
+    stream,
+    status: cameraStatus,
+    requestPending,
+    isStreamCurrent,
+    requestAccess,
+    release: releaseCamera,
+  } = useCameraStream()
   const scanFailedRef = useRef(false)
   // The scan camera is only live on the Camera Permission screen: leaving
   // it (scan finished → Vibe Result, or the logo → Intro) stops every
@@ -151,12 +158,12 @@ export default function App() {
 
   const handleScanComplete = useCallback(
     (capturedFrameArg: string | null, mood: MoodId) => {
-      if (screen !== "camera-permission" || scanFailedRef.current) return
+      if (screen !== "camera-permission" || scanFailedRef.current || !stream || !isStreamCurrent(stream)) return
       setCapturedFrame(capturedFrameArg)
       setSuggestedMood(mood)
       navigate("vibe-result")
     },
-    [screen, navigate],
+    [screen, stream, isStreamCurrent, navigate],
   )
 
   const handleScanAgain = useCallback(() => {
@@ -237,6 +244,7 @@ export default function App() {
         return (
           <CameraPermissionScreen
             stream={stream}
+            isStreamCurrent={isStreamCurrent}
             cameraStatus={cameraStatus}
             requestAccess={handleCameraRequest}
             requestPending={requestPending}
