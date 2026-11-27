@@ -197,6 +197,13 @@ export default forwardRef<ScanningVisualHandle, ScanningVisualProps>(function Sc
         })
       }
     }
+
+    if (!stream) return
+    return () => {
+      for (const videoEl of videoEls.splice(0)) {
+        if (videoEl?.srcObject === stream) videoEl.srcObject = null
+      }
+    }
   }, [stream, detectionVideoEl])
 
   useEffect(() => {
