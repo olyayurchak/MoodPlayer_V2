@@ -40,7 +40,7 @@ const GlassOrbCanvas = lazy(() => {
  * `MoodBubbleCluster`, `MoodBubble`, `GlowDebugPanel`) are no longer
  * mounted on this screen but are left in place.
  */
-export default function IntroScreen({ onCtaClick }: { onCtaClick?: () => void }) {
+export default function IntroScreen({ onCtaClick }: { onCtaClick?: () => boolean }) {
   const activatingRef = useRef(false)
   const onCtaClickRef = useRef(onCtaClick)
   useEffect(() => {
@@ -64,11 +64,10 @@ export default function IntroScreen({ onCtaClick }: { onCtaClick?: () => void })
   }, [])
 
   const handleCtaClick = useCallback(() => {
-    if (!onCtaClickRef.current) return
     if (activatingRef.current) return
+    if (!onCtaClickRef.current?.()) return
     activatingRef.current = true
     setIsActivating(true)
-    onCtaClickRef.current()
   }, [])
 
   return (

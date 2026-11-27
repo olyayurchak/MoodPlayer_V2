@@ -141,7 +141,7 @@ export default function App() {
   const [suggestedMood, setSuggestedMood] = useState<MoodId | null>(null)
 
   const handleCtaClick = useCallback(() => {
-    if (screen === "intro") navigate("camera-permission")
+    return screen === "intro" && navigate("camera-permission")
   }, [screen, navigate])
 
   // The top-left `MoodPlayerLogo` lockup's click handler, shared by every

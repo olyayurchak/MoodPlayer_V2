@@ -26,11 +26,11 @@ type UseFadeTransitionResult<T> = {
    *  change, so wrapping otherwise-unrelated content in it never affects
    *  layout. */
   fadeClassName: string
-  /** Request a transition to `next`. No-op if a transition is already in
+  /** Return whether a transition to `next` started. Reject if one is already in
    *  flight or `next` already equals the currently displayed value —
    *  the one guard against a duplicate/overlapping transition, checked
    *  synchronously before anything else runs. */
-  navigate: (next: T) => void
+  navigate: (next: T) => boolean
 }
 
 /**
@@ -76,7 +76,7 @@ export function useFadeTransition<T>(initialValue: T): UseFadeTransitionResult<T
 
   const navigate = useCallback(
     (next: T) => {
-      if (isTransitioningRef.current || displayedValue === next) return
+      if (isTransitioningRef.current || displayedValue === next) return false
       isTransitioningRef.current = true
 
       const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -109,6 +109,7 @@ export function useFadeTransition<T>(initialValue: T): UseFadeTransitionResult<T
           timeoutRef.current = null
         }, fadeInMs)
       }, fadeOutMs)
+      return true
     },
     [displayedValue],
   )
