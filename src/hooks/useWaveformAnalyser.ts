@@ -91,6 +91,12 @@ export type WaveformAnalyserHandle = {
   subscribe: (listener: WaveformFrameListener) => () => void
 }
 
+function closeContext(context: AudioContext | null) {
+  if (context && context.state !== "closed") {
+    void context.close().catch(() => {})
+  }
+}
+
 export function useWaveformAnalyser({
   getAudioElement,
   src,
@@ -128,6 +134,7 @@ export function useWaveformAnalyser({
    *  itself stays off). */
   outputGain?: number
 }): WaveformAnalyserHandle {
+  const ownerRef = useRef<symbol | null>(null)
   const audioContextRef = useRef<AudioContext | null>(null)
   const analyserRef = useRef<AnalyserNode | null>(null)
   const gainRef = useRef<GainNode | null>(null)
@@ -139,6 +146,8 @@ export function useWaveformAnalyser({
   // back the *same* element never attempts a second
   // `createMediaElementSource` call on it (would throw).
   const wiredElementRef = useRef<HTMLAudioElement | null>(null)
+  // A disconnected element can reappear without permitting a second source.
+  const sourcesRef = useRef(new WeakMap<HTMLAudioElement, MediaElementAudioSourceNode>())
 
   // Typed `Uint8Array<ArrayBuffer>` (not the bare `Uint8Array` alias) to
   // match `AnalyserNode.getByteFrequencyData`'s own newer, more specific
@@ -191,18 +200,23 @@ export function useWaveformAnalyser({
     const analyser = analyserRef.current
     if (!ctx || !analyser) return
     const audioEl = getAudioElement()
-    if (!audioEl || wiredElementRef.current === audioEl) return
+    if (wiredElementRef.current === audioEl) return
+    sourceNodeRef.current?.disconnect()
+    sourceNodeRef.current = null
+    wiredElementRef.current = null
+    if (!audioEl) return
     try {
-      sourceNodeRef.current?.disconnect()
-      const source = ctx.createMediaElementSource(audioEl)
+      let source = sourcesRef.current.get(audioEl)
+      if (!source) {
+        source = ctx.createMediaElementSource(audioEl)
+        sourcesRef.current.set(audioEl, source)
+      }
       source.connect(analyser)
       sourceNodeRef.current = source
       wiredElementRef.current = audioEl
     } catch {
-      // A source node for this exact element already exists from outside
-      // this hook's own tracking (shouldn't happen in practice, since
-      // `usePlayerAudio` never reuses an element across tracks) — leave
-      // whatever's already wired alone rather than crashing the Player.
+      // A media element already associated with a different graph cannot
+      // be rebound here. Leave this graph unbound and let playback proceed.
     }
   }, [getAudioElement])
 
@@ -219,7 +233,9 @@ export function useWaveformAnalyser({
 
   const startLoop = useCallback(() => {
     if (rafRef.current !== null) return // already running
+    let frameId: number
     const tick = () => {
+      if (rafRef.current !== frameId) return
       const analyser = analyserRef.current
       const barCountNow = barCountRef.current
       const scales = ensureScalesSized()
@@ -264,6 +280,7 @@ export function useWaveformAnalyser({
       }
 
       notifyListeners(scales)
+      if (rafRef.current !== frameId) return
 
       if (!playing && settled) {
         // Snap exactly to `1` so floating-point residue never leaves a bar
@@ -271,15 +288,44 @@ export function useWaveformAnalyser({
         // next `ensureStarted`/play will restart this loop from a clean,
         // fully-settled state.
         scales.fill(1)
-        notifyListeners(scales)
         rafRef.current = null
+        notifyListeners(scales)
         return
       }
 
-      rafRef.current = requestAnimationFrame(tick)
+      rafRef.current = frameId = requestAnimationFrame(tick)
     }
-    rafRef.current = requestAnimationFrame(tick)
+    rafRef.current = frameId = requestAnimationFrame(tick)
   }, [notifyListeners, ensureScalesSized])
+
+  useEffect(() => {
+    const owner = Symbol()
+    ownerRef.current = owner
+    return () => {
+      if (ownerRef.current !== owner) return
+      ownerRef.current = null
+      stopLoop()
+
+      const context = audioContextRef.current
+      const source = sourceNodeRef.current
+      const analyser = analyserRef.current
+      const gain = gainRef.current
+      audioContextRef.current = null
+      sourceNodeRef.current = null
+      analyserRef.current = null
+      gainRef.current = null
+      wiredElementRef.current = null
+      sourcesRef.current = new WeakMap()
+      freqDataRef.current = null
+      smoothedScalesRef.current = []
+      listenersRef.current.clear()
+
+      source?.disconnect()
+      analyser?.disconnect()
+      gain?.disconnect()
+      closeContext(context)
+    }
+  }, [stopLoop])
 
   // Starts/stops the loop as playback starts/stops (requirement 9: run
   // only while useful) — `startLoop` itself keeps running a little past
@@ -301,8 +347,6 @@ export function useWaveformAnalyser({
     return undefined
   }, [isPlaying, reducedMotion, startLoop, stopLoop, notifyListeners, ensureScalesSized])
 
-  useEffect(() => stopLoop, [stopLoop])
-
   // Keeps the output gain in step with the slider. A short time constant
   // (rather than an instant `.value` jump) avoids zipper clicks while
   // dragging.
@@ -314,31 +358,37 @@ export function useWaveformAnalyser({
   }, [outputGain])
 
   const ensureStarted = useCallback(() => {
+    if (ownerRef.current === null) return
     if (reducedMotionRef.current && outputGainRef.current === undefined) return
     if (!audioContextRef.current) {
       const AudioContextCtor =
         window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
       if (!AudioContextCtor) return // Web Audio unsupported — stay a no-op
-      const ctx = new AudioContextCtor()
-      const analyser = ctx.createAnalyser()
-      analyser.fftSize = FFT_SIZE
-      analyser.smoothingTimeConstant = 0.8
-      const gain = ctx.createGain()
-      gain.gain.value = outputGainRef.current ?? 1
-      analyser.connect(gain)
-      gain.connect(ctx.destination)
+      let ctx: AudioContext | null = null
+      let analyser: AnalyserNode | null = null
+      let gain: GainNode | null = null
+      try {
+        ctx = new AudioContextCtor()
+        analyser = ctx.createAnalyser()
+        analyser.fftSize = FFT_SIZE
+        analyser.smoothingTimeConstant = 0.8
+        gain = ctx.createGain()
+        gain.gain.value = outputGainRef.current ?? 1
+        analyser.connect(gain)
+        gain.connect(ctx.destination)
+      } catch {
+        analyser?.disconnect()
+        gain?.disconnect()
+        closeContext(ctx)
+        return
+      }
       audioContextRef.current = ctx
       analyserRef.current = analyser
       gainRef.current = gain
     }
     if (audioContextRef.current.state === "suspended") {
-      audioContextRef.current.resume().catch(() => {
-        // Autoplay policy or a transient failure — the Player's own real
-        // `<audio>` element still plays normally either way (this only
-        // gates the *visualization*, never actual playback), matching
-        // requirement 12's "handle... correctly" without ever surfacing a
-        // Web Audio failure as a Player-wide error.
-      })
+      // Settlement has no authority to mutate graph ownership.
+      void audioContextRef.current.resume().catch(() => {})
     }
     rewireSourceNode()
   }, [rewireSourceNode])
