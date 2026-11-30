@@ -1,22 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
 /**
- * Real playback states for the Player screen's one current track — the
- * first real audio engine this codebase has (every screen up to this
- * milestone left Play/Pause as local UI-only state with "no `<audio>`
- * element exists to actually play or pause," per `PlayerControls.tsx`'s
- * own former doc comment). Deliberately mirrors `Guidelines.md` §9's own
- * Audio state list (`idle`/`loading`/`buffering`/`playing`/`paused`/
- * `ended`/`unavailable source`/`playback error`) rather than a smaller ad
- * hoc set, collapsing `buffering` into `loading` (a real `<audio>` element
- * only ever reports one "not yet ready to play through" state via its own
- * events at this milestone's scope — Next/Previous/queue-switching, the
- * only thing that would need a distinct mid-playback rebuffer state, is
- * explicitly out of scope here) and `unavailable source`/`playback error`
- * into one `error` state for a failed source. A rejected attempt on a
- * usable source leaves playback retryable.
+ * Loading and ready describe the source before Play. Pending and buffering
+ * retain playback intent while the media is starting or temporarily waiting.
+ * Playing means the browser has reported actual playback.
  */
-export type PlayerAudioStatus = "idle" | "loading" | "ready" | "playing" | "paused" | "ended" | "error"
+export type PlayerAudioStatus = "idle" | "loading" | "ready" | "pending" | "playing" | "buffering" | "paused" | "ended" | "error"
 
 export type UsePlayerAudioResult = {
   status: PlayerAudioStatus
@@ -35,6 +24,8 @@ export type UsePlayerAudioResult = {
    *  attempt leaves Play available unless the source itself failed. */
   play: () => void
   pause: () => void
+  /** Read native intent at command time, even before media events arrive. */
+  hasPlaybackIntent: () => boolean
   /** Whichever of `play`/`pause` is currently the *inverse* of the real
    *  `<audio>` element's own `paused` property — reads the element itself
    *  at call time rather than this hook's own `status` state, so a rapid
@@ -231,15 +222,34 @@ export function usePlayerAudio(src: string | undefined): UsePlayerAudioResult {
       setStatus((current) => (current === "loading" ? "ready" : current))
     }
     const handleTimeUpdate = () => setCurrentTime(audio.currentTime)
+    const ownsAudio = () => audioRef.current === audio
+    const canPlay = () => ownsAudio() && !sourceFailedRef.current && !audio.paused && !audio.ended
+    const hasFutureData = () => audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA
     const handlePlay = () => {
-      if (!sourceFailedRef.current && !audio.paused) setStatus("playing")
+      if (!canPlay()) return
+      setStatus("pending")
     }
+    const handlePlaying = () => {
+      if (canPlay() && hasFutureData()) setStatus("playing")
+    }
+    const handleWaiting = () => {
+      if (!canPlay() || hasFutureData()) return
+      setStatus((current) => (current === "playing" ? "buffering" : current))
+    }
+    // A stalled download can coexist with buffered playback; only waiting
+    // changes the playback state when the browser lacks future data.
     const handlePause = () => {
-      if (!audio.paused || sourceFailedRef.current) return
+      if (!ownsAudio() || !audio.paused || sourceFailedRef.current) return
+      playAttemptRef.current = null
       setStatus((current) => (current === "ended" ? current : "paused"))
     }
-    const handleEnded = () => setStatus("ended")
+    const handleEnded = () => {
+      if (!ownsAudio() || !audio.ended || sourceFailedRef.current) return
+      playAttemptRef.current = null
+      setStatus("ended")
+    }
     const handleError = () => {
+      if (!ownsAudio()) return
       playAttemptRef.current = null
       sourceFailedRef.current = true
       setStatus("error")
@@ -249,6 +259,8 @@ export function usePlayerAudio(src: string | undefined): UsePlayerAudioResult {
     audio.addEventListener("canplay", handleCanPlay)
     audio.addEventListener("timeupdate", handleTimeUpdate)
     audio.addEventListener("play", handlePlay)
+    audio.addEventListener("playing", handlePlaying)
+    audio.addEventListener("waiting", handleWaiting)
     audio.addEventListener("pause", handlePause)
     audio.addEventListener("ended", handleEnded)
     audio.addEventListener("error", handleError)
@@ -270,7 +282,7 @@ export function usePlayerAudio(src: string | undefined): UsePlayerAudioResult {
       // sets `.paused` `true` itself per the media spec, so a track that
       // finished naturally before Next/Previous was pressed correctly
       // reads as "was not playing" here, with no special-casing needed.
-      wasPlayingRef.current = !sourceFailedRef.current && !audio.paused
+      wasPlayingRef.current = canPlay()
       playAttemptRef.current = null
       audioRef.current = null
       audio.pause()
@@ -278,6 +290,8 @@ export function usePlayerAudio(src: string | undefined): UsePlayerAudioResult {
       audio.removeEventListener("canplay", handleCanPlay)
       audio.removeEventListener("timeupdate", handleTimeUpdate)
       audio.removeEventListener("play", handlePlay)
+      audio.removeEventListener("playing", handlePlaying)
+      audio.removeEventListener("waiting", handleWaiting)
       audio.removeEventListener("pause", handlePause)
       audio.removeEventListener("ended", handleEnded)
       audio.removeEventListener("error", handleError)
@@ -307,6 +321,11 @@ export function usePlayerAudio(src: string | undefined): UsePlayerAudioResult {
   const pause = useCallback(() => {
     playAttemptRef.current = null
     audioRef.current?.pause()
+  }, [])
+
+  const hasPlaybackIntent = useCallback(() => {
+    const audio = audioRef.current
+    return !!audio && !sourceFailedRef.current && !audio.paused && !audio.ended
   }, [])
 
   const toggle = useCallback(() => {
@@ -346,6 +365,7 @@ export function usePlayerAudio(src: string | undefined): UsePlayerAudioResult {
     volume,
     play,
     pause,
+    hasPlaybackIntent,
     toggle,
     setVolume,
     seekTo,

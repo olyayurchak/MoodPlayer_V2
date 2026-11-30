@@ -28,7 +28,10 @@ function deferredPlay() {
 }
 
 class TestAudio extends EventTarget {
+  static HAVE_FUTURE_DATA = 3
   paused = true
+  ended = false
+  readyState = TestAudio.HAVE_FUTURE_DATA
   error: MediaError | null = null
   volume = 1
   preload = ""
@@ -46,6 +49,7 @@ class TestAudio extends EventTarget {
 
   started(index: number) {
     this.dispatchEvent(new Event("play"))
+    this.dispatchEvent(new Event("playing"))
     this.attempts[index].resolve()
   }
 }
@@ -61,6 +65,7 @@ afterEach(() => {
 
 function mount(initial = "first.mp3") {
   vi.stubGlobal("Audio", TestAudio)
+  vi.stubGlobal("HTMLMediaElement", TestAudio)
   const refs: Array<{ current: unknown }> = []
   const states: unknown[] = []
   const writes = vi.fn()
@@ -179,6 +184,7 @@ describe("Player audio playback attempts", () => {
 
   it("preserves explicit resume for ended advancement", () => {
     const player = mount()
+    player.element().ended = true
     player.element().dispatchEvent(new Event("ended"))
     expect(player.audio().status).toBe("ended")
     player.audio().resumeOnNextTrack()
@@ -230,4 +236,122 @@ describe("Player audio playback attempts", () => {
       expect(player.audio().status).toBe("playing")
     },
   )
+})
+
+describe("Player audio native playback state", () => {
+  it("keeps startup pending until playing, even when the browser first waits for data", () => {
+    const player = mount()
+    const element = player.element()
+    player.audio().toggle()
+    expect(player.audio().hasPlaybackIntent()).toBe(true)
+    element.readyState = 2
+    element.dispatchEvent(new Event("play"))
+    element.dispatchEvent(new Event("waiting"))
+    expect(player.audio().status).toBe("pending")
+
+    element.readyState = 3
+    element.dispatchEvent(new Event("playing"))
+    expect(player.audio().status).toBe("playing")
+  })
+
+  it("keeps playing on stalled, reports an actual interruption, and recovers on playing", () => {
+    const player = mount()
+    const element = player.element()
+    player.audio().play()
+    element.started(0)
+    element.dispatchEvent(new Event("stalled"))
+    element.dispatchEvent(new Event("waiting"))
+    expect(player.audio().status).toBe("playing")
+
+    element.readyState = 2
+    element.dispatchEvent(new Event("waiting"))
+    element.dispatchEvent(new Event("playing"))
+    expect(player.audio().status).toBe("buffering")
+    expect(player.audio().hasPlaybackIntent()).toBe(true)
+
+    element.readyState = 3
+    element.dispatchEvent(new Event("canplay"))
+    expect(player.audio().status).toBe("buffering")
+    element.dispatchEvent(new Event("playing"))
+    expect(player.audio().status).toBe("playing")
+  })
+
+  it.each(["pending", "buffering"])("can pause %s and ignores queued playback events", async (phase) => {
+    const player = mount()
+    const element = player.element()
+    player.audio().play()
+    element.dispatchEvent(new Event("play"))
+    if (phase === "buffering") {
+      element.dispatchEvent(new Event("playing"))
+      element.readyState = 2
+      element.dispatchEvent(new Event("waiting"))
+    }
+    expect(player.audio().status).toBe(phase)
+
+    player.audio().toggle()
+    expect(player.audio().hasPlaybackIntent()).toBe(false)
+    element.dispatchEvent(new Event("play"))
+    element.readyState = 3
+    element.dispatchEvent(new Event("playing"))
+    element.dispatchEvent(new Event("pause"))
+    element.dispatchEvent(new Event("waiting"))
+    await element.attempts[0].fail("AbortError")
+    expect(player.audio().status).toBe("paused")
+  })
+
+  it("ignores an old pause event while the new attempt is underway", () => {
+    const player = mount()
+    const element = player.element()
+    player.audio().play()
+    element.started(0)
+    player.audio().pause()
+    player.audio().play()
+    element.dispatchEvent(new Event("play"))
+    element.dispatchEvent(new Event("pause"))
+    expect(player.audio().status).toBe("pending")
+    expect(player.audio().hasPlaybackIntent()).toBe(true)
+    element.started(1)
+    expect(player.audio().status).toBe("playing")
+  })
+
+  it("carries buffering intent across replacement and rejects events from the previous element", () => {
+    const player = mount()
+    const first = player.element()
+    player.audio().play()
+    first.started(0)
+    first.readyState = 2
+    first.dispatchEvent(new Event("waiting"))
+    expect(player.audio().status).toBe("buffering")
+    player.select("next.mp3")
+
+    const next = player.element()
+    expect(next.play).toHaveBeenCalledOnce()
+    next.dispatchEvent(new Event("play"))
+    for (const event of ["play", "playing", "waiting", "pause", "ended", "error"]) {
+      first.dispatchEvent(new Event(event))
+    }
+    expect(player.audio().status).toBe("pending")
+    next.started(0)
+    expect(player.audio().status).toBe("playing")
+  })
+
+  it("clears intent on native end or media failure", () => {
+    const player = mount()
+    const element = player.element()
+    player.audio().play()
+    element.started(0)
+    element.ended = true
+    element.dispatchEvent(new Event("ended"))
+    expect(player.audio().status).toBe("ended")
+    expect(player.audio().hasPlaybackIntent()).toBe(false)
+    element.dispatchEvent(new Event("playing"))
+    expect(player.audio().status).toBe("ended")
+
+    player.select("next.mp3")
+    player.audio().play()
+    player.element().dispatchEvent(new Event("error"))
+    player.element().dispatchEvent(new Event("playing"))
+    expect(player.audio().status).toBe("error")
+    expect(player.audio().hasPlaybackIntent()).toBe(false)
+  })
 })

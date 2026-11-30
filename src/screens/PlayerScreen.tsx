@@ -230,6 +230,7 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
   const audio = usePlayerAudio(currentTrack.audioSrc)
   const [elementVolumeWorks] = useState(canSetMediaElementVolume)
   const isPlaying = audio.status === "playing"
+  const showPause = isPlaying || audio.status === "pending" || audio.status === "buffering"
   const playDisabled = audio.status === "error"
 
   // Live `prefers-reduced-motion`, re-checked on the OS setting's own
@@ -275,18 +276,16 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
 
   // Gesture Controls — recognition lives in `useGestureControls`; this
   // screen only maps each action onto its existing playback calls. Neither
-  // is a toggle: open palm only plays (no-op if already playing), closed
-  // fist only pauses (no-op if already paused). Thumb up / thumb down are
+  // is a toggle: open palm requests playback and closed fist cancels that
+  // intent, including during startup and buffering. Thumb up / thumb down are
   // exactly the Next / Previous buttons (`handleNext` / `handlePrevious`,
   // below): same Repeat boundary, same shuffle queue and history, same
   // restart threshold, same "keeps playing / stays paused" behavior.
-  const isPlayingRef = useRef(isPlaying)
-  isPlayingRef.current = isPlaying
   const handleGestureAction = (action: GestureAction) => {
-    if (action === "play" && !isPlayingRef.current && audio.status !== "error") {
+    if (action === "play" && !audio.hasPlaybackIntent() && !playDisabled) {
       waveformAnalyser.ensureStarted()
       audio.play()
-    } else if (action === "pause" && isPlayingRef.current) {
+    } else if (action === "pause" && audio.hasPlaybackIntent()) {
       audio.pause()
     } else if (action === "next") {
       handleNext()
@@ -498,7 +497,7 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
     if (trackId === currentTrack.id) {
       // Already the current track: no reload, no history entry — just
       // make sure it's playing.
-      if (!isPlaying) audio.play()
+      if (!audio.hasPlaybackIntent()) audio.play()
       return
     }
     const index = tracks.findIndex((track) => track.id === trackId)
@@ -613,7 +612,7 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
             accent={accent}
             spectrum={spectrum}
             liquid={liquid}
-            isPlaying={isPlaying}
+            isPlaying={showPause}
             onTogglePlay={handleTogglePlay}
             playDisabled={playDisabled}
             volume={volume}
@@ -712,7 +711,7 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
                     spectrum={spectrum}
                     liquid={liquid}
                     accent={accent}
-                    isPlaying={isPlaying}
+                    isPlaying={showPause}
                     onTogglePlay={handleTogglePlay}
                     playDisabled={playDisabled}
                     volume={volume}
