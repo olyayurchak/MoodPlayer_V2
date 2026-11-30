@@ -253,6 +253,7 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
   // instance lives here, alongside `usePlayerAudio` itself.
   const waveformAnalyser = useWaveformAnalyser({
     getAudioElement: audio.getAudioElement,
+    hasPlaybackIntent: audio.hasPlaybackIntent,
     src: currentTrack.audioSrc,
     isPlaying,
     barCount: BAR_COUNT,
@@ -270,7 +271,7 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
   // reasoning); it never affects whether playback itself starts, only
   // whether the waveform's own analyser is wired up to see it.
   const handleTogglePlay = () => {
-    waveformAnalyser.ensureStarted()
+    if (!audio.hasPlaybackIntent()) waveformAnalyser.ensureStarted(navigator.userActivation?.isActive === true)
     audio.toggle()
   }
 
@@ -400,6 +401,18 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
     setCurrentTrackIndex((index) => index - 1)
   }
 
+  const recoverBeforeTrackNavigation = () => {
+    if (audio.hasPlaybackIntent()) waveformAnalyser.resumeExisting(navigator.userActivation?.isActive === true)
+  }
+  const handleTransportNext = () => {
+    recoverBeforeTrackNavigation()
+    handleNext()
+  }
+  const handleTransportPrevious = () => {
+    recoverBeforeTrackNavigation()
+    handlePrevious()
+  }
+
   // Previous is disabled/no-op only within its own first
   // `PREVIOUS_RESTART_THRESHOLD_SECONDS` — past that threshold it always
   // has *something* to do (restart), even on the first track/with no
@@ -493,7 +506,7 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
     // plays (Next/Previous instead keep whatever play/pause state was
     // already there). `ensureStarted` runs inside this same click, like
     // Play's own handler, so the waveform analyser can start.
-    waveformAnalyser.ensureStarted()
+    waveformAnalyser.ensureStarted(navigator.userActivation?.isActive === true)
     if (trackId === currentTrack.id) {
       // Already the current track: no reload, no history entry — just
       // make sure it's playing.
@@ -617,9 +630,9 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
             playDisabled={playDisabled}
             volume={volume}
             onVolumeChange={handleVolumeChange}
-            onPrevious={handlePrevious}
+            onPrevious={handleTransportPrevious}
             previousDisabled={previousDisabled}
-            onNext={handleNext}
+            onNext={handleTransportNext}
             nextDisabled={nextDisabled}
             isShuffleOn={isShuffleOn}
             onToggleShuffle={handleToggleShuffle}
@@ -716,9 +729,9 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
                     playDisabled={playDisabled}
                     volume={volume}
                     onVolumeChange={handleVolumeChange}
-                    onPrevious={handlePrevious}
+                    onPrevious={handleTransportPrevious}
                     previousDisabled={previousDisabled}
-                    onNext={handleNext}
+                    onNext={handleTransportNext}
                     nextDisabled={nextDisabled}
                     isShuffleOn={isShuffleOn}
                     onToggleShuffle={handleToggleShuffle}

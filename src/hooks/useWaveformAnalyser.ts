@@ -84,7 +84,9 @@ export type WaveformAnalyserHandle = {
    *  per element, ever). A missing `AudioContext` (very old browsers) is
    *  caught and turned into a silent no-op — `PlayerWaveform` simply never
    *  receives frames and stays at its static resting look, never a crash. */
-  ensureStarted: () => void
+  ensureStarted: (trustedActivation?: boolean) => void
+  /** Recover an existing output graph without creating one. */
+  resumeExisting: (trustedActivation?: boolean) => void
   /** Registers a per-frame listener; returns an unsubscribe function. Both
    *  `PlayerWaveform` copies (Mobile/Desktop) call this from their own
    *  mount effect. */
@@ -99,6 +101,7 @@ function closeContext(context: AudioContext | null) {
 
 export function useWaveformAnalyser({
   getAudioElement,
+  hasPlaybackIntent,
   src,
   isPlaying,
   barCount,
@@ -108,6 +111,7 @@ export function useWaveformAnalyser({
   /** `usePlayerAudio`'s own `getAudioElement` — read at call time, never
    *  stored, so this always sees whichever element is live *right now*. */
   getAudioElement: () => HTMLAudioElement | null
+  hasPlaybackIntent: () => boolean
   /** The current track's own audio source — used only to key the effect
    *  that re-wires the source node when a track switch has swapped in a
    *  brand new `<audio>` element (see `usePlayerAudio`'s own doc comment:
@@ -136,6 +140,7 @@ export function useWaveformAnalyser({
 }): WaveformAnalyserHandle {
   const ownerRef = useRef<symbol | null>(null)
   const audioContextRef = useRef<AudioContext | null>(null)
+  const resumeAttemptRef = useRef<{ context: AudioContext; trusted: boolean } | null>(null)
   const analyserRef = useRef<AnalyserNode | null>(null)
   const gainRef = useRef<GainNode | null>(null)
   const outputGainRef = useRef(outputGain)
@@ -198,7 +203,7 @@ export function useWaveformAnalyser({
   const rewireSourceNode = useCallback(() => {
     const ctx = audioContextRef.current
     const analyser = analyserRef.current
-    if (!ctx || !analyser) return
+    if (!ctx || ctx.state === "closed" || !analyser) return
     const audioEl = getAudioElement()
     if (wiredElementRef.current === audioEl) return
     sourceNodeRef.current?.disconnect()
@@ -298,6 +303,26 @@ export function useWaveformAnalyser({
     rafRef.current = frameId = requestAnimationFrame(tick)
   }, [notifyListeners, ensureScalesSized])
 
+  const resumeExisting = useCallback((trustedActivation = false) => {
+    const context = audioContextRef.current
+    if (!context) return
+    // Some browsers expose "interrupted" beyond the DOM type's states.
+    const state: string = context.state
+    if (state !== "suspended" && state !== "interrupted") return
+
+    const pending = resumeAttemptRef.current
+    if (pending?.context === context && (pending.trusted || !trustedActivation)) return
+
+    // A trusted action may supersede a background attempt that never settles.
+    // This changes application ownership, not the lifetime of the native call.
+    const attempt = { context, trusted: trustedActivation }
+    resumeAttemptRef.current = attempt
+    const settle = () => {
+      if (resumeAttemptRef.current === attempt) resumeAttemptRef.current = null
+    }
+    void context.resume().then(settle, settle)
+  }, [])
+
   useEffect(() => {
     const owner = Symbol()
     ownerRef.current = owner
@@ -311,6 +336,7 @@ export function useWaveformAnalyser({
       const analyser = analyserRef.current
       const gain = gainRef.current
       audioContextRef.current = null
+      resumeAttemptRef.current = null
       sourceNodeRef.current = null
       analyserRef.current = null
       gainRef.current = null
@@ -326,6 +352,20 @@ export function useWaveformAnalyser({
       closeContext(context)
     }
   }, [stopLoop])
+
+  useEffect(() => {
+    const owner = ownerRef.current
+    let wasHidden = document.hidden
+    const onVisibilityChange = () => {
+      if (ownerRef.current !== owner) return
+      const hidden = document.hidden
+      const returned = wasHidden && !hidden
+      wasHidden = hidden
+      if (returned && hasPlaybackIntent()) resumeExisting()
+    }
+    document.addEventListener("visibilitychange", onVisibilityChange)
+    return () => document.removeEventListener("visibilitychange", onVisibilityChange)
+  }, [hasPlaybackIntent, resumeExisting])
 
   // Starts/stops the loop as playback starts/stops (requirement 9: run
   // only while useful) — `startLoop` itself keeps running a little past
@@ -357,10 +397,10 @@ export function useWaveformAnalyser({
     gain.gain.setTargetAtTime(outputGain ?? 1, ctx.currentTime, 0.015)
   }, [outputGain])
 
-  const ensureStarted = useCallback(() => {
+  const ensureStarted = useCallback((trustedActivation = false) => {
     if (ownerRef.current === null) return
-    if (reducedMotionRef.current && outputGainRef.current === undefined) return
     if (!audioContextRef.current) {
+      if (reducedMotionRef.current && outputGainRef.current === undefined) return
       const AudioContextCtor =
         window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
       if (!AudioContextCtor) return // Web Audio unsupported — stay a no-op
@@ -386,12 +426,9 @@ export function useWaveformAnalyser({
       analyserRef.current = analyser
       gainRef.current = gain
     }
-    if (audioContextRef.current.state === "suspended") {
-      // Settlement has no authority to mutate graph ownership.
-      void audioContextRef.current.resume().catch(() => {})
-    }
+    resumeExisting(trustedActivation)
     rewireSourceNode()
-  }, [rewireSourceNode])
+  }, [resumeExisting, rewireSourceNode])
 
   const subscribe = useCallback((listener: WaveformFrameListener) => {
     listenersRef.current.add(listener)
@@ -406,5 +443,5 @@ export function useWaveformAnalyser({
     }
   }, [ensureScalesSized])
 
-  return { ensureStarted, subscribe }
+  return { ensureStarted, resumeExisting, subscribe }
 }

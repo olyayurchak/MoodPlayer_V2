@@ -63,6 +63,10 @@ afterEach(() => {
 
 function mountWaveform(options: Partial<Props> = {}) {
   const webAudio = mockWebAudio()
+  const visibility = Object.assign(new EventTarget(), { hidden: false })
+  const addListener = vi.spyOn(visibility, "addEventListener")
+  const removeListener = vi.spyOn(visibility, "removeEventListener")
+  vi.stubGlobal("document", visibility)
   const frames = new Map<number, FrameRequestCallback>()
   let frameId = 0
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
@@ -76,8 +80,10 @@ function mountWaveform(options: Partial<Props> = {}) {
   const callbacks: Array<{ fn: unknown; deps: Deps }> = []
   const effects: Array<{ setup: Setup; deps: Deps; dispose: ReturnType<Setup> }> = []
   let element = {} as HTMLAudioElement | null
+  let playbackIntended = false
   const props: Props = {
     getAudioElement: () => element, src: "first.mp3", isPlaying: false, barCount: 2, reducedMotion: false,
+    hasPlaybackIntent: () => playbackIntended,
     ...options,
   }
 
@@ -111,7 +117,12 @@ function mountWaveform(options: Partial<Props> = {}) {
   const handle = render()
   unmount = () => effects.forEach(({ dispose }) => dispose?.())
   return {
-    ...webAudio, handle, frames, cancelFrame,
+    ...webAudio, handle, frames, cancelFrame, addListener, removeListener,
+    setPlaybackIntent(intended: boolean) { playbackIntended = intended },
+    setHidden(hidden: boolean) {
+      visibility.hidden = hidden
+      visibility.dispatchEvent(new Event("visibilitychange"))
+    },
     element: () => element,
     update(next: Partial<Props>) { Object.assign(props, next); render() },
     select(src: Props["src"], next: HTMLAudioElement | null = {} as HTMLAudioElement) {
@@ -255,5 +266,120 @@ describe("waveform graph ownership", () => {
     expect(waveform.frames.size).toBe(0)
     expect(context.gain.disconnect).not.toHaveBeenCalled()
     expect(context.close).not.toHaveBeenCalled()
+  })
+})
+
+describe("waveform context recovery", () => {
+  it.each(["suspended", "interrupted"])("recovers an existing %s graph even under reduced motion", (state) => {
+    const waveform = mountWaveform()
+    waveform.handle.ensureStarted()
+    const [context] = waveform.contexts
+    expect(context.resume).not.toHaveBeenCalled()
+    context.state = state as AudioContextState
+    waveform.update({ reducedMotion: true })
+    waveform.handle.ensureStarted(true)
+    expect(context.resume).toHaveBeenCalledOnce()
+    expect(context.createMediaElementSource).toHaveBeenCalledOnce()
+    expect(waveform.contexts).toHaveLength(1)
+  })
+
+  it("skips optional creation under reduced motion and leaves a closed context alone", () => {
+    const waveform = mountWaveform({ reducedMotion: true })
+    waveform.handle.ensureStarted(true)
+    waveform.handle.resumeExisting(true)
+    expect(waveform.contexts).toHaveLength(0)
+    waveform.update({ reducedMotion: false })
+    waveform.handle.ensureStarted()
+    const [context] = waveform.contexts
+    context.state = "closed"
+    waveform.select("next.mp3")
+    waveform.handle.ensureStarted(true)
+    expect(context.resume).not.toHaveBeenCalled()
+    expect(context.createMediaElementSource).toHaveBeenCalledOnce()
+    expect(waveform.contexts).toHaveLength(1)
+  })
+
+  it("coalesces pending recovery, preserves gain on replacement, and permits retry after rejection", async () => {
+    const waveform = mountWaveform({ outputGain: 0.4 })
+    waveform.handle.ensureStarted()
+    const [context] = waveform.contexts
+    context.state = "suspended"
+    let reject!: (reason: Error) => void
+    context.resume.mockImplementationOnce(() => new Promise((_, fail) => { reject = fail }))
+    waveform.handle.resumeExisting(true)
+    waveform.handle.resumeExisting(true)
+    waveform.select("next.mp3")
+    expect(context.resume).toHaveBeenCalledOnce()
+    expect(context.gain.gain.value).toBe(0.4)
+    expect(context.sources[1].connect).toHaveBeenCalledExactlyOnceWith(context.analyser)
+    reject(new Error("resume blocked"))
+    await Promise.resolve()
+    expect(context.resume).toHaveBeenCalledOnce()
+
+    waveform.handle.resumeExisting(true)
+    expect(context.resume).toHaveBeenCalledTimes(2)
+    expect(waveform.contexts).toHaveLength(1)
+  })
+
+  it("foreground recovery neither creates a graph nor resumes paused playback", () => {
+    const waveform = mountWaveform()
+    waveform.setPlaybackIntent(true)
+    waveform.setHidden(true)
+    waveform.setHidden(false)
+    expect(waveform.contexts).toHaveLength(0)
+
+    waveform.handle.ensureStarted()
+    const [context] = waveform.contexts
+    context.state = "suspended"
+    waveform.setHidden(true)
+    waveform.setPlaybackIntent(false)
+    waveform.setHidden(false)
+    expect(context.resume).not.toHaveBeenCalled()
+  })
+
+  it("lets trusted activation supersede a pending foreground request without losing current ownership", async () => {
+    const waveform = mountWaveform()
+    waveform.handle.ensureStarted()
+    const [context] = waveform.contexts
+    context.state = "suspended"
+    let settleBackground!: () => void
+    let settleTrusted!: () => void
+    context.resume
+      .mockImplementationOnce(() => new Promise((resolve) => { settleBackground = resolve }))
+      .mockImplementationOnce(() => new Promise((resolve) => { settleTrusted = resolve }))
+
+    waveform.setPlaybackIntent(true)
+    waveform.setHidden(true)
+    waveform.setHidden(false)
+    waveform.setHidden(false)
+    expect(context.resume).toHaveBeenCalledOnce()
+    waveform.handle.resumeExisting(true)
+    expect(context.resume).toHaveBeenCalledTimes(2)
+    settleBackground()
+    await Promise.resolve()
+    waveform.handle.resumeExisting(true)
+    expect(context.resume).toHaveBeenCalledTimes(2)
+    settleTrusted()
+    await Promise.resolve()
+  })
+
+  it("replaces the visibility listener on effect replay and removes it on disposal", () => {
+    const waveform = mountWaveform()
+    const oldListener = waveform.addListener.mock.calls[0][1]
+    waveform.replayEffects()
+    expect(waveform.addListener).toHaveBeenCalledTimes(2)
+    expect(waveform.removeListener).toHaveBeenCalledExactlyOnceWith("visibilitychange", oldListener)
+    waveform.handle.ensureStarted()
+    const [context] = waveform.contexts
+    context.state = "suspended"
+    waveform.setPlaybackIntent(true)
+    waveform.setHidden(true)
+    waveform.setHidden(false)
+    expect(context.resume).toHaveBeenCalledOnce()
+    waveform.dispose()
+    expect(waveform.removeListener).toHaveBeenCalledTimes(2)
+    waveform.setHidden(true)
+    waveform.setHidden(false)
+    expect(context.resume).toHaveBeenCalledOnce()
   })
 })
