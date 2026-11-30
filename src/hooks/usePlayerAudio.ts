@@ -13,9 +13,8 @@ import { useCallback, useEffect, useRef, useState } from "react"
  * events at this milestone's scope — Next/Previous/queue-switching, the
  * only thing that would need a distinct mid-playback rebuffer state, is
  * explicitly out of scope here) and `unavailable source`/`playback error`
- * into one `error` state (both mean the same thing to this hook's one
- * caller: nothing is playing and nothing can start until a working
- * `src` exists).
+ * into one `error` state for a failed source. A rejected attempt on a
+ * usable source leaves playback retryable.
  */
 export type PlayerAudioStatus = "idle" | "loading" | "ready" | "playing" | "paused" | "ended" | "error"
 
@@ -32,15 +31,8 @@ export type UsePlayerAudioResult = {
    *  UI uses; `PlayerScreen` converts at the boundary so this hook stays
    *  a plain wrapper around the real DOM API's own units, not the UI's. */
   volume: number
-  /** Starts playback — a no-op (not a throw) if the source never loaded
-   *  or already failed; `HTMLMediaElement.play()`'s own returned promise
-   *  can reject for reasons outside this hook's control (autoplay
-   *  policy, a since-removed source, etc.) — that rejection is caught and
-   *  turned into `status: "error"` rather than an unhandled rejection,
-   *  satisfying this milestone's "a missing/unplayable source does not
-   *  crash the Player" requirement. An `AbortError` (a `pause()` that
-   *  interrupted a still-loading `play()`) is ignored — see
-   *  `startPlayback`. */
+  /** Starts a playback attempt on the current usable source. A rejected
+   *  attempt leaves Play available unless the source itself failed. */
   play: () => void
   pause: () => void
   /** Whichever of `play`/`pause` is currently the *inverse* of the real
@@ -128,25 +120,6 @@ export function canSetMediaElementVolume(): boolean {
 }
 
 /**
- * Starts `audio`, reporting a rejected `play()` as `"error"` only for a
- * real failure on the still-current element. An `AbortError` just means a
- * `pause()` (or teardown) interrupted a `play()` that hadn't started yet —
- * typical while a track is still loading — and the element itself is fine;
- * treating it as fatal would disable Play (and the Open_Palm gesture) until
- * the next track change.
- */
-function startPlayback(
-  audio: HTMLAudioElement,
-  audioRef: { readonly current: HTMLAudioElement | null },
-  setStatus: (status: PlayerAudioStatus) => void,
-) {
-  audio.play().catch((error: unknown) => {
-    if (error instanceof DOMException && error.name === "AbortError") return
-    if (audioRef.current === audio) setStatus("error")
-  })
-}
-
-/**
  * Owns exactly one real `HTMLAudioElement` for the Player screen's one
  * current track. Deliberately lives in `PlayerScreen` (the parent
  * of both the Mobile and Desktop control trees — see that file's own doc
@@ -170,6 +143,8 @@ function startPlayback(
  */
 export function usePlayerAudio(src: string | undefined): UsePlayerAudioResult {
   const audioRef = useRef<HTMLAudioElement | null>(null)
+  const playAttemptRef = useRef<symbol | null>(null)
+  const sourceFailedRef = useRef(false)
   const [status, setStatus] = useState<PlayerAudioStatus>(src ? "loading" : "error")
   const [currentTime, setCurrentTime] = useState(0)
   const [duration, setDuration] = useState(0)
@@ -204,6 +179,22 @@ export function usePlayerAudio(src: string | undefined): UsePlayerAudioResult {
   const volumeRef = useRef(volume)
   volumeRef.current = volume
 
+  const startPlayback = useCallback((audio: HTMLAudioElement) => {
+    if (sourceFailedRef.current) return
+
+    const attempt = Symbol()
+    playAttemptRef.current = attempt
+    // Invoke play in the calling stack so trusted input can authorize it.
+    void audio.play().catch((error: unknown) => {
+      if (audioRef.current !== audio || playAttemptRef.current !== attempt) return
+      playAttemptRef.current = null
+      const unsupported = error instanceof DOMException && error.name === "NotSupportedError"
+      sourceFailedRef.current = unsupported || audio.error !== null
+      audio.pause()
+      setStatus(sourceFailedRef.current ? "error" : "paused")
+    })
+  }, [])
+
   // Creates (and fully tears down) the one `Audio` instance whenever `src`
   // itself changes — not whenever `volume` changes, which is its own
   // effect below so adjusting the slider never recreates/reloads the
@@ -211,6 +202,7 @@ export function usePlayerAudio(src: string | undefined): UsePlayerAudioResult {
   useEffect(() => {
     setCurrentTime(0)
     setDuration(0)
+    sourceFailedRef.current = false
 
     if (!src) {
       setStatus("error")
@@ -239,10 +231,19 @@ export function usePlayerAudio(src: string | undefined): UsePlayerAudioResult {
       setStatus((current) => (current === "loading" ? "ready" : current))
     }
     const handleTimeUpdate = () => setCurrentTime(audio.currentTime)
-    const handlePlay = () => setStatus("playing")
-    const handlePause = () => setStatus((current) => (current === "ended" ? current : "paused"))
+    const handlePlay = () => {
+      if (!sourceFailedRef.current && !audio.paused) setStatus("playing")
+    }
+    const handlePause = () => {
+      if (!audio.paused || sourceFailedRef.current) return
+      setStatus((current) => (current === "ended" ? current : "paused"))
+    }
     const handleEnded = () => setStatus("ended")
-    const handleError = () => setStatus("error")
+    const handleError = () => {
+      playAttemptRef.current = null
+      sourceFailedRef.current = true
+      setStatus("error")
+    }
 
     audio.addEventListener("loadedmetadata", handleLoadedMetadata)
     audio.addEventListener("canplay", handleCanPlay)
@@ -260,10 +261,8 @@ export function usePlayerAudio(src: string | undefined): UsePlayerAudioResult {
     // enough data is available. It also flips `.paused` to `false`
     // synchronously, so switching again before playback actually starts
     // (pressing Next twice quickly) still reads as "was playing" in the
-    // teardown below. `startPlayback` ignores the `AbortError` a torn-down
-    // (or quickly paused) element's pending `play()` rejects with, so it
-    // can't mark this or the *next* track as failed.
-    if (shouldResume) startPlayback(audio, audioRef, setStatus)
+    // teardown below.
+    if (shouldResume) startPlayback(audio)
 
     return () => {
       // Read *before* `audio.pause()` below (which would otherwise always
@@ -271,7 +270,9 @@ export function usePlayerAudio(src: string | undefined): UsePlayerAudioResult {
       // sets `.paused` `true` itself per the media spec, so a track that
       // finished naturally before Next/Previous was pressed correctly
       // reads as "was not playing" here, with no special-casing needed.
-      wasPlayingRef.current = !audio.paused
+      wasPlayingRef.current = !sourceFailedRef.current && !audio.paused
+      playAttemptRef.current = null
+      audioRef.current = null
       audio.pause()
       audio.removeEventListener("loadedmetadata", handleLoadedMetadata)
       audio.removeEventListener("canplay", handleCanPlay)
@@ -284,9 +285,8 @@ export function usePlayerAudio(src: string | undefined): UsePlayerAudioResult {
       // rather than waiting for GC — the standard "detach the source"
       // idiom for a no-longer-wanted `HTMLMediaElement`.
       audio.src = ""
-      audioRef.current = null
     }
-  }, [src])
+  }, [src, startPlayback])
 
   // Applies `volume` to the live element on every change, including the
   // very first render — this effect (declared after the one above) always
@@ -301,10 +301,11 @@ export function usePlayerAudio(src: string | undefined): UsePlayerAudioResult {
   const play = useCallback(() => {
     const audio = audioRef.current
     if (!audio) return
-    startPlayback(audio, audioRef, setStatus)
-  }, [])
+    startPlayback(audio)
+  }, [startPlayback])
 
   const pause = useCallback(() => {
+    playAttemptRef.current = null
     audioRef.current?.pause()
   }, [])
 
@@ -312,11 +313,11 @@ export function usePlayerAudio(src: string | undefined): UsePlayerAudioResult {
     const audio = audioRef.current
     if (!audio) return
     if (audio.paused) {
-      startPlayback(audio, audioRef, setStatus)
+      startPlayback(audio)
     } else {
-      audio.pause()
+      pause()
     }
-  }, [])
+  }, [pause, startPlayback])
 
   const setVolume = useCallback((next: number) => {
     setVolumeState(Math.min(1, Math.max(0, next)))
