@@ -1,0 +1,38 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "react", "jsx-a11y"],
+  "categories": {
+    "correctness": "off"
+  },
+  "ignorePatterns": [
+    "src/imports/**",
+    "**/.tmp-*/**",
+    "**/dist/**",
+    "**/build/**",
+    "**/coverage/**"
+  ],
+  "rules": {
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "warn",
+    "eslint/no-unreachable": "error",
+    "eslint/no-constant-binary-expression": "error",
+    "eslint/no-unsafe-finally": "error",
+    "eslint/no-async-promise-executor": "error",
+    "react/jsx-key": "warn",
+    "jsx-a11y/alt-text": "warn",
+    "jsx-a11y/aria-props": "warn"
+  },
+  "overrides": [
+    {
+      "files": [
+        "src/camera/useCameraStream.test.ts",
+        "src/hooks/usePlayerAudio.test.ts",
+        "src/hooks/useWaveformAnalyser.test.ts",
+        "src/screens/IntroScreen.test.ts"
+      ],
+      "rules": {
+        "react/rules-of-hooks": "warn"
+      }
+    }
+  ]
+}
