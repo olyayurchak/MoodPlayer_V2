@@ -5,7 +5,7 @@ import { useFadeTransition } from "../hooks/useFadeTransition"
 import IntroScreen from "./IntroScreen"
 
 vi.mock("react", async (importOriginal) => ({
-  ...await importOriginal<typeof import("react")>(),
+  ...(await importOriginal<typeof import("react")>()),
   useCallback: (callback: unknown) => callback,
   useEffect: vi.fn(),
   useRef: vi.fn(),
@@ -22,9 +22,14 @@ function mount<T>(render: () => T) {
     vi.mocked(useState).mockImplementation((initial?: unknown) => {
       const index = stateIndex++
       if (!(index in state)) state[index] = initial
-      return [state[index], (next: unknown) => { state[index] = next }]
+      return [
+        state[index],
+        (next: unknown) => {
+          state[index] = next
+        },
+      ]
     })
-    vi.mocked(useRef).mockImplementation((initial) => refs[refIndex++] ??= { current: initial })
+    vi.mocked(useRef).mockImplementation((initial) => (refs[refIndex++] ??= { current: initial }))
     return render()
   }
 }
@@ -38,7 +43,10 @@ function mountIntro(onCtaClick: () => boolean) {
     const button = CtaPill(cta.props)
     expect(button.type).toBe("button")
     // Native pointer, Enter, and Space activations converge on this click handler.
-    return { click: button.props.onClick as () => void, activating: intro.props["data-intro-activating"] }
+    return {
+      click: button.props.onClick as () => void,
+      activating: intro.props["data-intro-activating"],
+    }
   }
 }
 

@@ -51,7 +51,14 @@ const LIFT_OUT = 0.26
  *  leave above `hoverOut`, so resting on the edge can't flicker); "near" =
  *  seek, ramping in from `seekOut` to full at `seekIn`, only for the orb
  *  nearest the cursor. Both eased over time (rates, 1/s). */
-const DISCHARGE_STATE = { hoverIn: 0.97, hoverOut: 1.04, seekOut: 2.1, seekIn: 1.45, hoverRate: 8, seekRate: 12 }
+const DISCHARGE_STATE = {
+  hoverIn: 0.97,
+  hoverOut: 1.04,
+  seekOut: 2.1,
+  seekIn: 1.45,
+  hoverRate: 8,
+  seekRate: 12,
+}
 /** Pointer falloff (radii from the orb's centre): zero at `outer`, full at
  *  `inner`. Drives Z-forward, rim, discharge and lift, and the pull of every
  *  orb except the nearest (`PULL_NEAR`). */
@@ -239,9 +246,17 @@ export default function GlassOrb({
       screenY = clusterTop + (spot.dy - mobileFit.top) * fitScale
     } else if (desktop && desktopFit) {
       const height = desktopFit.bottom - desktopFit.top
-      const lift = THREE.MathUtils.clamp(DESKTOP_FIT.fullHeightPx - size.height, 0, DESKTOP_FIT.maxLiftPx)
+      const lift = THREE.MathUtils.clamp(
+        DESKTOP_FIT.fullHeightPx - size.height,
+        0,
+        DESKTOP_FIT.maxLiftPx,
+      )
       const clusterTop = frameCentreY + desktopFit.top - lift
-      fitScale = THREE.MathUtils.clamp((size.height - DESKTOP_FIT.bottomMarginPx - clusterTop) / height, 0, 1)
+      fitScale = THREE.MathUtils.clamp(
+        (size.height - DESKTOP_FIT.bottomMarginPx - clusterTop) / height,
+        0,
+        1,
+      )
       screenY = clusterTop + (spot.dy - desktopFit.top) * fitScale
     }
     // This orb's own radius; motion below is in units of it.
@@ -283,11 +298,16 @@ export default function GlassOrb({
       const near = desktop ? nearestWeight(g, p, state.gl) : 0
       let pullInfluence = influence
       if (near > 0) {
-        const tp = THREE.MathUtils.clamp((PULL_NEAR.outer - d) / (PULL_NEAR.outer - PULL_NEAR.inner), 0, 1)
+        const tp = THREE.MathUtils.clamp(
+          (PULL_NEAR.outer - d) / (PULL_NEAR.outer - PULL_NEAR.inner),
+          0,
+          1,
+        )
         pullInfluence = THREE.MathUtils.lerp(influence, tp * tp * (3 - 2 * tp), near)
       }
       if (d > 1e-4) {
-        const strength = (hero ? PULL_XY.hero : PULL_XY.support) * (1 + near * (PULL_NEAR.boost - 1))
+        const strength =
+          (hero ? PULL_XY.hero : PULL_XY.support) * (1 + near * (PULL_NEAR.boost - 1))
         const pull = Math.min(d, 1) * strength * pullInfluence
         tx = (dx / d) * pull
         ty = (dy / d) * pull
@@ -313,7 +333,10 @@ export default function GlassOrb({
     const step = (position: number, velocity: number, target: number) => {
       const displacement = position - target
       const impulse = velocity + omega * displacement
-      return [target + (displacement + impulse * dt) * decay, (velocity - omega * impulse * dt) * decay] as const
+      return [
+        target + (displacement + impulse * dt) * decay,
+        (velocity - omega * impulse * dt) * decay,
+      ] as const
     }
     ;[m.x, m.vx] = step(m.x, m.vx, tx)
     ;[m.y, m.vy] = step(m.y, m.vy, ty)
@@ -349,7 +372,8 @@ export default function GlassOrb({
         const cd = Math.hypot(cx, cy)
         ds.cx = cx
         ds.cy = cy
-        hoveredRef.current = cd < (hoveredRef.current ? DISCHARGE_STATE.hoverOut : DISCHARGE_STATE.hoverIn)
+        hoveredRef.current =
+          cd < (hoveredRef.current ? DISCHARGE_STATE.hoverOut : DISCHARGE_STATE.hoverIn)
         hoverTarget = hoveredRef.current ? 1 : 0
         if (!hoveredRef.current) {
           seekTarget =
@@ -421,7 +445,12 @@ export default function GlassOrb({
           an orb in front covers a rear orb's rim instead of the rear rim
           landing on top of it. */}
       <OrbFresnelEdge geometry={shellGeometry} layered proximity={rimProximity} />
-      <OrbDischarge proximity={rimProximity} state={dischargeState} seed={arcSeed} enabled={!reducedMotion} />
+      <OrbDischarge
+        proximity={rimProximity}
+        state={dischargeState}
+        seed={arcSeed}
+        enabled={!reducedMotion}
+      />
     </group>
   )
 }

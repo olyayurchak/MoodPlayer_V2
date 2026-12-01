@@ -43,10 +43,7 @@ export default function AppBackground({
   const desktop = desktopGlowsOverride ?? desktopGlows
 
   return (
-    <div
-      aria-hidden
-      className="pointer-events-none absolute inset-0 overflow-hidden"
-    >
+    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
       <div className="absolute top-0 left-1/2 h-frame-h w-frame-w -translate-x-1/2 lg:hidden">
         {mobile.map((glow) => (
           <GlowLayer key={glow.id} {...glow} />

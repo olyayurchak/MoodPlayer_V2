@@ -1,6 +1,10 @@
 import { useEffect, useRef } from "react"
 import type { PlayerTrack } from "../../data/playerTrack"
-import { spectrumGradient, type MoodSpectrum, type PlayerMoodAccent } from "../../data/playerMoodAccent"
+import {
+  spectrumGradient,
+  type MoodSpectrum,
+  type PlayerMoodAccent,
+} from "../../data/playerMoodAccent"
 import { copy as t } from "../../content/copy"
 
 /** Same gradient-ring-on-a-glass-surface technique as
@@ -69,7 +73,11 @@ function TrackRow({
       aria-label={label}
       style={accent && isCurrent ? { backgroundColor: accent.accentSecondaryTint } : undefined}
       className={`relative flex w-full shrink-0 cursor-pointer items-center justify-between gap-[12px] rounded-[12px] p-[8px] text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
-        isCurrent ? (accent ? "" : "bg-[rgba(255,255,255,0.06)]") : "hover:bg-[rgba(255,255,255,0.04)]"
+        isCurrent
+          ? accent
+            ? ""
+            : "bg-[rgba(255,255,255,0.06)]"
+          : "hover:bg-[rgba(255,255,255,0.04)]"
       }`}
     >
       {isCurrent && (
@@ -77,7 +85,11 @@ function TrackRow({
           aria-hidden="true"
           style={
             spectrum
-              ? { ...CURRENT_TRACK_RING_STYLE, padding: "1px", background: spectrumGradient(spectrum, 0.45) }
+              ? {
+                  ...CURRENT_TRACK_RING_STYLE,
+                  padding: "1px",
+                  background: spectrumGradient(spectrum, 0.45),
+                }
               : accent
                 ? { ...CURRENT_TRACK_RING_STYLE, background: accent.gradient }
                 : CURRENT_TRACK_RING_STYLE
@@ -86,7 +98,11 @@ function TrackRow({
         />
       )}
       <div className="relative flex min-w-0 items-center gap-[12px]">
-        <img src={track.artwork} alt="" className="size-[48px] shrink-0 rounded-[8px] object-cover" />
+        <img
+          src={track.artwork}
+          alt=""
+          className="size-[48px] shrink-0 rounded-[8px] object-cover"
+        />
         <div className="flex min-w-0 flex-col gap-[2px] text-[14px] tracking-[-0.2px]">
           <p className="truncate font-medium text-white">{track.title}</p>
           <p className="truncate font-light text-[#cfcfcf]">{track.artist}</p>
@@ -160,10 +176,15 @@ export default function UpNextPanel({
   return (
     <div className="flex w-full flex-col gap-[20px] rounded-[24px] bg-[rgba(255,255,255,0.08)] p-[20px] backdrop-blur-[20px] lg:pt-[24px] lg:h-[715px] lg:w-[479px] lg:shrink-0">
       <div className="flex flex-col gap-[2px] tracking-[-0.2px]">
-        <p className="text-[20px] font-medium text-white lg:text-[24px]">{t.player.upNextHeading}</p>
+        <p className="text-[20px] font-medium text-white lg:text-[24px]">
+          {t.player.upNextHeading}
+        </p>
         <p className="text-[16px] font-light text-[#cfcfcf]">{t.player.upNextSubtitle(mood)}</p>
       </div>
-      <div ref={listRef} className="up-next-scroll flex flex-col gap-[8px] lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-[10px]">
+      <div
+        ref={listRef}
+        className="up-next-scroll flex flex-col gap-[8px] lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-[10px]"
+      >
         {tracks.map((track) => (
           <TrackRow
             key={track.id}

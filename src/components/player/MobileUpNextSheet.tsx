@@ -3,7 +3,11 @@ import { createPortal } from "react-dom"
 import logoMark from "../../imports/CameraPermission/logo-mark.svg"
 import { LOGO_BAR_PATHS } from "../MoodPlayerLogo"
 import type { PlayerTrack } from "../../data/playerTrack"
-import { spectrumGradient, type MoodSpectrum, type PlayerMoodAccent } from "../../data/playerMoodAccent"
+import {
+  spectrumGradient,
+  type MoodSpectrum,
+  type PlayerMoodAccent,
+} from "../../data/playerMoodAccent"
 import { copy as t } from "../../content/copy"
 import { scrollRowIntoList } from "./UpNextPanel"
 
@@ -123,7 +127,14 @@ function NowPlayingIndicator({ accent }: { accent?: PlayerMoodAccent }) {
         <path key={d} d={d} fill={`url(#${gradientId})`} />
       ))}
       <defs>
-        <linearGradient id={gradientId} x1="-1.5" y1="9" x2="36" y2="8" gradientUnits="userSpaceOnUse">
+        <linearGradient
+          id={gradientId}
+          x1="-1.5"
+          y1="9"
+          x2="36"
+          y2="8"
+          gradientUnits="userSpaceOnUse"
+        >
           <stop stopColor={accent.gradientFrom} />
           <stop offset="1" stopColor={accent.gradientTo} />
         </linearGradient>
@@ -167,7 +178,11 @@ function SelectableTrackRow({
           aria-hidden="true"
           style={
             spectrum
-              ? { ...CURRENT_TRACK_RING_STYLE, padding: "1px", background: spectrumGradient(spectrum, 0.45) }
+              ? {
+                  ...CURRENT_TRACK_RING_STYLE,
+                  padding: "1px",
+                  background: spectrumGradient(spectrum, 0.45),
+                }
               : accent
                 ? { ...CURRENT_TRACK_RING_STYLE, background: accent.gradient }
                 : CURRENT_TRACK_RING_STYLE
@@ -176,14 +191,20 @@ function SelectableTrackRow({
         />
       )}
       <div className="relative flex min-w-0 items-center gap-[12px]">
-        <img src={track.artwork} alt="" className="size-[48px] shrink-0 rounded-[8px] object-cover" />
+        <img
+          src={track.artwork}
+          alt=""
+          className="size-[48px] shrink-0 rounded-[8px] object-cover"
+        />
         <div className="flex min-w-0 flex-col gap-[2px] text-[14px] tracking-[-0.2px]">
           <p className="truncate font-medium text-white">{track.title}</p>
           <p className="truncate font-light text-[#cfcfcf]">{track.artist}</p>
         </div>
       </div>
       <div className="relative flex shrink-0 items-center gap-[8px]">
-        <p className="text-[14px] font-light tracking-[-0.2px] text-[#cfcfcf]">{track.durationLabel}</p>
+        <p className="text-[14px] font-light tracking-[-0.2px] text-[#cfcfcf]">
+          {track.durationLabel}
+        </p>
         {/* A second, non-color signal for "this is the current track" —
             the gradient ring above is a shape/border cue already, but this
             equalizer icon (plus the real `aria-current`/label above) is
@@ -322,7 +343,13 @@ export default function MobileUpNextSheet({
     justDraggedRef.current = false
     const sheetHeightPx = sheet.getBoundingClientRect().height
     const startOffsetPx = isExpanded ? 0 : Math.max(sheetHeightPx - peekWithInsetPx(), 0)
-    dragRef.current = { startClientY: event.clientY, startOffsetPx, sheetHeightPx, dragged: false, lastOffsetPx: startOffsetPx }
+    dragRef.current = {
+      startClientY: event.clientY,
+      startOffsetPx,
+      sheetHeightPx,
+      dragged: false,
+      lastOffsetPx: startOffsetPx,
+    }
     // Guards a real (rare) edge case — a pointer that's already gone inactive
     // by the time this handler runs — rather than letting a thrown
     // `DOMException` abort the gesture the ref above already started
@@ -476,7 +503,9 @@ export default function MobileUpNextSheet({
           type="button"
           aria-expanded={isExpanded}
           aria-controls="mobile-up-next-list"
-          aria-label={isExpanded ? t.player.upNextSheetCollapseLabel : t.player.upNextSheetExpandLabel}
+          aria-label={
+            isExpanded ? t.player.upNextSheetCollapseLabel : t.player.upNextSheetExpandLabel
+          }
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
@@ -494,8 +523,12 @@ export default function MobileUpNextSheet({
             keyboard control and carries the state for assistive tech). */}
         <div className="flex h-[28px] items-center justify-between gap-[8px] px-[12px] mb-[8px] tracking-[-0.2px]">
           <p className="flex min-w-0 items-baseline gap-[8px]">
-            <span className="shrink-0 text-[20px] font-medium text-white">{t.player.upNextHeading}</span>
-            <span className="truncate text-[14px] font-light text-[#cfcfcf]">{t.player.upNextSubtitle(mood)}</span>
+            <span className="shrink-0 text-[20px] font-medium text-white">
+              {t.player.upNextHeading}
+            </span>
+            <span className="truncate text-[14px] font-light text-[#cfcfcf]">
+              {t.player.upNextSubtitle(mood)}
+            </span>
           </p>
           <button
             type="button"
@@ -513,7 +546,13 @@ export default function MobileUpNextSheet({
               fill="none"
               className={`transition-transform duration-200 motion-reduce:transition-none ${isExpanded ? "rotate-180" : ""}`}
             >
-              <path d="M3.5 10 8 5.5l4.5 4.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+              <path
+                d="M3.5 10 8 5.5l4.5 4.5"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
             </svg>
           </button>
         </div>

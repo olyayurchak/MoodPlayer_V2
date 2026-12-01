@@ -4,8 +4,9 @@ import { useFaceLandmarker } from "../camera/useFaceLandmarker"
 import ScanningVisual from "./ScanningVisual"
 
 vi.mock("react", async (importOriginal) => ({
-  ...await importOriginal<typeof import("react")>(),
-  forwardRef: (render: (props: unknown, ref: null) => unknown) => (props: unknown) => render(props, null),
+  ...(await importOriginal<typeof import("react")>()),
+  forwardRef: (render: (props: unknown, ref: null) => unknown) => (props: unknown) =>
+    render(props, null),
   useEffect: vi.fn(),
   useImperativeHandle: vi.fn(),
   useRef: vi.fn(),
@@ -43,7 +44,9 @@ function renderPreview(
   // before running the component's effects. The canvas refs remain empty.
   vi.mocked(useState).mockReturnValue([mobile, vi.fn()])
   vi.mocked(useRef).mockReturnValue({ current: null }).mockReturnValueOnce(desktop)
-  vi.mocked(useEffect).mockImplementation((effect) => { effects.push(effect) })
+  vi.mocked(useEffect).mockImplementation((effect) => {
+    effects.push(effect)
+  })
   ScanningVisual({ stream })
 
   return () => {
@@ -136,8 +139,12 @@ describe("scan preview stream attachment", () => {
     const desktop = fakeVideo()
     let resolve!: () => void
     let reject!: (error: DOMException) => void
-    const started = new Promise<void>((succeed) => { resolve = succeed })
-    const interrupted = new Promise<void>((_, fail) => { reject = fail })
+    const started = new Promise<void>((succeed) => {
+      resolve = succeed
+    })
+    const interrupted = new Promise<void>((_, fail) => {
+      reject = fail
+    })
     mobile.play.mockReturnValueOnce(started)
     desktop.play.mockReturnValueOnce(interrupted)
     const { stream, stop } = fakeStream()

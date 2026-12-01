@@ -110,9 +110,7 @@ export default function CtaPill({ onClick }: { onClick?: () => void }) {
         />
       </svg>
       <span className="relative z-10 flex items-center gap-cta-gap">
-        <span className="whitespace-nowrap wrap-break-word">
-          {t.intro.ctaLabel}
-        </span>
+        <span className="whitespace-nowrap wrap-break-word">{t.intro.ctaLabel}</span>
         <span className="cta-icon">
           <PlayIconGlow />
         </span>

@@ -5,7 +5,8 @@ import { useCallback, useEffect, useRef, useState } from "react"
  * retain playback intent while the media is starting or temporarily waiting.
  * Playing means the browser has reported actual playback.
  */
-export type PlayerAudioStatus = "idle" | "loading" | "ready" | "pending" | "playing" | "buffering" | "paused" | "ended" | "error"
+export type PlayerAudioStatus =
+  "idle" | "loading" | "ready" | "pending" | "playing" | "buffering" | "paused" | "ended" | "error"
 
 export type UsePlayerAudioResult = {
   status: PlayerAudioStatus

@@ -69,7 +69,9 @@ type SignalAggregate = { median: number; min: number; max: number }
 
 function aggregateSignal(samples: ExpressionSnapshot[], categoryNames: string[]): SignalAggregate {
   const perSampleValues = samples.map((sample) => {
-    const present = categoryNames.map((name) => sample[name]).filter((value) => typeof value === "number")
+    const present = categoryNames
+      .map((name) => sample[name])
+      .filter((value) => typeof value === "number")
     return present.length > 0 ? present.reduce((sum, value) => sum + value, 0) / present.length : 0
   })
   return {
@@ -97,7 +99,9 @@ function buildSummary(samples: ExpressionSnapshot[]): Record<string, SignalAggre
  *  thresholds untouched, imported verbatim — never re-implemented here)
  *  against one aggregated summary, passing only the five signals it
  *  declares in its own `MoodEvidenceInput` contract. */
-function analyzeFromSummary(summary: Record<string, SignalAggregate>): ReturnType<typeof analyzeMoodV1> {
+function analyzeFromSummary(
+  summary: Record<string, SignalAggregate>,
+): ReturnType<typeof analyzeMoodV1> {
   return analyzeMoodV1({
     mouthSmile: summary.mouthSmile?.median,
     mouthFrown: summary.mouthFrown?.median,
@@ -218,7 +222,8 @@ export function useExpressionSampler(
     (blendshapes: ExpressionSnapshot | null) => {
       if (!isValidScanning || !blendshapes) return
       const now = performance.now()
-      if (lastSampleAtRef.current !== null && now - lastSampleAtRef.current < SAMPLE_INTERVAL_MS) return
+      if (lastSampleAtRef.current !== null && now - lastSampleAtRef.current < SAMPLE_INTERVAL_MS)
+        return
       lastSampleAtRef.current = now
       samplesRef.current = [...samplesRef.current, blendshapes]
     },

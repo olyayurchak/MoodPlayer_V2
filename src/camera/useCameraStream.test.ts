@@ -3,18 +3,20 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { useCameraStream, type CameraStreamStatus } from "./useCameraStream"
 
 vi.mock("react", async (importOriginal) => ({
-  ...await importOriginal<typeof import("react")>(),
+  ...(await importOriginal<typeof import("react")>()),
   useEffect: vi.fn(),
   useState: vi.fn(),
-  useRef: <T,>(initial: T) => ({ current: initial }),
-  useCallback: <T,>(callback: T) => callback,
+  useRef: <T>(initial: T) => ({ current: initial }),
+  useCallback: <T>(callback: T) => callback,
 }))
 
 function fakeStream() {
   const tracks = Array.from({ length: 2 }, () => {
     const track = Object.assign(new EventTarget(), { readyState: "live" })
     return Object.assign(track, {
-      stop: vi.fn(() => { track.readyState = "ended" }),
+      stop: vi.fn(() => {
+        track.readyState = "ended"
+      }),
       end() {
         track.readyState = "ended"
         track.dispatchEvent(new Event("ended"))
@@ -65,7 +67,10 @@ function mountCamera(apiAvailable = true) {
   const setRequestPending = vi.fn()
   vi.mocked(useState)
     .mockReturnValueOnce([null, (value) => setStream(value as MediaStream | null)])
-    .mockReturnValueOnce(["idle", (value) => setStatus(value as SetStateAction<CameraStreamStatus>)])
+    .mockReturnValueOnce([
+      "idle",
+      (value) => setStatus(value as SetStateAction<CameraStreamStatus>),
+    ])
     .mockReturnValueOnce([false, setRequestPending])
 
   let setup: Parameters<typeof useEffect>[0] | undefined
@@ -117,32 +122,39 @@ describe("scan camera request ownership", () => {
     expect(camera.getStatus()).toBe("unavailable")
     expect(camera.setStream).toHaveBeenLastCalledWith(null)
     expectStopped(current.tracks)
-    expect(camera.setStatus.mock.calls.filter(([status]) => status === "unavailable")).toHaveLength(1)
+    expect(camera.setStatus.mock.calls.filter(([status]) => status === "unavailable")).toHaveLength(
+      1,
+    )
     expect(camera.getUserMedia).toHaveBeenCalledOnce()
     camera.requestAccess()
     expect(camera.getUserMedia).toHaveBeenCalledTimes(2)
   })
 
-  it.each(["release", "unmount"] as const)("removes track listeners before stopping tracks on %s", async (close) => {
-    const camera = mountCamera()
-    const current = fakeStream()
-    const listeners = current.tracks.map((track) => ({
-      add: vi.spyOn(track, "addEventListener"),
-      remove: vi.spyOn(track, "removeEventListener"),
-    }))
-    camera.requestAccess()
-    await camera.grant(0, current.stream)
-    camera[close]()
+  it.each(["release", "unmount"] as const)(
+    "removes track listeners before stopping tracks on %s",
+    async (close) => {
+      const camera = mountCamera()
+      const current = fakeStream()
+      const listeners = current.tracks.map((track) => ({
+        add: vi.spyOn(track, "addEventListener"),
+        remove: vi.spyOn(track, "removeEventListener"),
+      }))
+      camera.requestAccess()
+      await camera.grant(0, current.stream)
+      camera[close]()
 
-    for (const [index, { add, remove }] of listeners.entries()) {
-      expect(add).toHaveBeenCalledOnce()
-      expect(remove).toHaveBeenCalledExactlyOnceWith("ended", add.mock.calls[0][1])
-      expect(remove.mock.invocationCallOrder[0]).toBeLessThan(current.tracks[index].stop.mock.invocationCallOrder[0])
-    }
-    expectStopped(current.tracks)
-    expect(camera.getStatus()).toBe("granted")
-    expect(camera.isStreamCurrent(current.stream)).toBe(false)
-  })
+      for (const [index, { add, remove }] of listeners.entries()) {
+        expect(add).toHaveBeenCalledOnce()
+        expect(remove).toHaveBeenCalledExactlyOnceWith("ended", add.mock.calls[0][1])
+        expect(remove.mock.invocationCallOrder[0]).toBeLessThan(
+          current.tracks[index].stop.mock.invocationCallOrder[0],
+        )
+      }
+      expectStopped(current.tracks)
+      expect(camera.getStatus()).toBe("granted")
+      expect(camera.isStreamCurrent(current.stream)).toBe(false)
+    },
+  )
 
   it("ignores an old track event after a replacement stream is owned", async () => {
     const camera = mountCamera()
@@ -190,7 +202,10 @@ describe("scan camera request ownership", () => {
     expect(camera.getUserMedia).not.toHaveBeenCalled()
     camera.requestAccess()
     expect(camera.getStatus()).toBe("requesting")
-    expect(camera.getUserMedia).toHaveBeenCalledWith({ video: { facingMode: "user" }, audio: false })
+    expect(camera.getUserMedia).toHaveBeenCalledWith({
+      video: { facingMode: "user" },
+      audio: false,
+    })
 
     await camera.grant(0, stream)
     expect(camera.getStatus()).toBe("granted")

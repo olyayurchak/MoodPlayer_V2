@@ -232,7 +232,8 @@ export const copy: Copy = {
     errorDeniedSubtitle:
       "MoodPlayer needs camera access to scan your facial cues. Enable camera access in your browser settings, then try again.",
     errorUnavailableHeading: "Camera unavailable",
-    errorUnavailableSubtitle: "We couldn't access your camera. Check that it's available and try again.",
+    errorUnavailableSubtitle:
+      "We couldn't access your camera. Check that it's available and try again.",
     errorMediaPipeHeading: "Face analysis unavailable",
     errorMediaPipeSubtitle: "We couldn't start facial analysis. Try again to restart the scan.",
     tryAgainLabel: "Try Again",
@@ -258,11 +259,13 @@ export const copy: Copy = {
         // starting the second. Melancholic's own "and a moody visual..."
         // wraps fine as-is (its "a" already lands mid-line, glued to
         // "moody"), so only this one description needed the fix.
-        description: "Energetic rhythms, cheerful melodies, and a bright interface with lively effects.",
+        description:
+          "Energetic rhythms, cheerful melodies, and a bright interface with lively effects.",
       },
       melancholic: {
         name: "Melancholic",
-        description: "Slow tempos, introspective tones, and a moody visual palette for reflective moments.",
+        description:
+          "Slow tempos, introspective tones, and a moody visual palette for reflective moments.",
       },
     },
   },

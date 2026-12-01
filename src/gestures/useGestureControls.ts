@@ -10,10 +10,15 @@ import {
 } from "./gestureConfig"
 import { createGestureStabilizer, type GestureObservation } from "./gestureStabilizer"
 
-export type GestureControlStatus = "off" | "starting" | "active" | "denied" | "unavailable" | "error"
+export type GestureControlStatus =
+  "off" | "starting" | "active" | "denied" | "unavailable" | "error"
 
 /** Statuses after which recognition has stopped and won't recover by itself. */
-export const GESTURE_FAILURE_STATUSES: readonly GestureControlStatus[] = ["denied", "unavailable", "error"]
+export const GESTURE_FAILURE_STATUSES: readonly GestureControlStatus[] = [
+  "denied",
+  "unavailable",
+  "error",
+]
 
 async function createRecognizer(): Promise<GestureRecognizerType> {
   const { FilesetResolver, GestureRecognizer } = await import("@mediapipe/tasks-vision")
@@ -92,7 +97,10 @@ export function useGestureControls({
     async function start() {
       if (!navigator.mediaDevices?.getUserMedia) return fail("unavailable")
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: GESTURE_CAMERA_CONSTRAINTS, audio: false })
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: GESTURE_CAMERA_CONSTRAINTS,
+          audio: false,
+        })
       } catch (error) {
         const name = error instanceof DOMException ? error.name : undefined
         if (name === "NotAllowedError" || name === "SecurityError") return fail("denied")

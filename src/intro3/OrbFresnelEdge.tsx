@@ -121,7 +121,11 @@ export default function OrbFresnelEdge({
   useFrame(() => {
     if (!proximity) return
     const p = THREE.MathUtils.clamp(proximity.current ?? 0, 0, 1)
-    material.uniforms.uIntensity.value = THREE.MathUtils.lerp(EDGE.intensity, EDGE_NEAR.intensity, p)
+    material.uniforms.uIntensity.value = THREE.MathUtils.lerp(
+      EDGE.intensity,
+      EDGE_NEAR.intensity,
+      p,
+    )
     material.uniforms.uPower.value = THREE.MathUtils.lerp(EDGE.power, EDGE_NEAR.power, p)
   })
 

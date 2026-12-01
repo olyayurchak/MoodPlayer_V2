@@ -167,7 +167,14 @@ export default function MoodPlayerLogo({
         <path key={d} d={d} fill={`url(#${gradientId})`} />
       ))}
       <defs>
-        <linearGradient id={gradientId} x1="-1.5" y1="9" x2="36" y2="8" gradientUnits="userSpaceOnUse">
+        <linearGradient
+          id={gradientId}
+          x1="-1.5"
+          y1="9"
+          x2="36"
+          y2="8"
+          gradientUnits="userSpaceOnUse"
+        >
           <stop stopColor={accent.gradientFrom} />
           <stop offset="1" stopColor={accent.gradientTo} />
         </linearGradient>

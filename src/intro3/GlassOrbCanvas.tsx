@@ -1,4 +1,13 @@
-import { Component, Suspense, startTransition, useEffect, useRef, useState, type ReactNode, type RefObject } from "react"
+import {
+  Component,
+  Suspense,
+  startTransition,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react"
 import { Canvas, useThree } from "@react-three/fiber"
 import { INTRO1_LG_PX, orbTextures } from "./orbTextures"
 import { desktopBubbles, mobileBubbles } from "../data/introBubbles"
@@ -43,7 +52,10 @@ function clusterSlot(desktop: OrbFrameSpot, mobileId: string | null): OrbSlot {
 }
 
 /** The hero (laughing man): lower-centre focal point, front-most. */
-const HERO_SLOT = clusterSlot({ dx: 0, dy: 129, diameter: 190, order: 9 }, orbTextures.hero.mobileId)
+const HERO_SLOT = clusterSlot(
+  { dx: 0, dy: 129, diameter: 190, order: 9 },
+  orbTextures.hero.mobileId,
+)
 
 /**
  * Intro 1's own Desktop composition, read from
@@ -57,7 +69,10 @@ function intro1DesktopSlot(slot: OrbSlot, desktopId: string): OrbSlot {
   const order = desktopBubbles.findIndex((b) => b.id === desktopId)
   if (order < 0) throw new Error(`[intro3] Intro 1 Desktop bubble "${desktopId}" not found`)
   const bubble = desktopBubbles[order]
-  return { desktop: { dx: bubble.dx, dy: bubble.dy, diameter: bubble.maskSize, order }, mobile: slot.mobile }
+  return {
+    desktop: { dx: bubble.dx, dy: bubble.dy, diameter: bubble.maskSize, order },
+    mobile: slot.mobile,
+  }
 }
 const HERO_SLOT_INTRO1 = intro1DesktopSlot(HERO_SLOT, "laughing-man")
 
@@ -101,7 +116,11 @@ const SUPPORT_ORBS: {
     id: "note-violet",
     // Circle measured from the asset (1254×1254): centre (626, 635) px,
     // radius 557 px. Composition is in the asset — no zoom override.
-    content: { url: orbTextures.noteViolet.url, uvCentre: { u: 0.4992, v: 0.4936 }, uvRadius: 0.4441 },
+    content: {
+      url: orbTextures.noteViolet.url,
+      uvCentre: { u: 0.4992, v: 0.4936 },
+      uvRadius: 0.4441,
+    },
     slot: clusterSlot({ dx: 15, dy: -8, diameter: 128, order: 6 }, orbTextures.noteViolet.mobileId),
     intro1Id: "note-small",
   },
@@ -109,8 +128,15 @@ const SUPPORT_ORBS: {
     id: "headphones-girl-v2",
     // Circle measured from the asset (1254×1254): centre (626, 628) px,
     // radius 542 px. Composition is in the asset — no zoom override.
-    content: { url: orbTextures.headphonesGirl.url, uvCentre: { u: 0.4992, v: 0.4994 }, uvRadius: 0.4322 },
-    slot: clusterSlot({ dx: -137, dy: 9, diameter: 190, order: 4 }, orbTextures.headphonesGirl.mobileId),
+    content: {
+      url: orbTextures.headphonesGirl.url,
+      uvCentre: { u: 0.4992, v: 0.4994 },
+      uvRadius: 0.4322,
+    },
+    slot: clusterSlot(
+      { dx: -137, dy: 9, diameter: 190, order: 4 },
+      orbTextures.headphonesGirl.mobileId,
+    ),
     intro1Id: "headphones-woman",
   },
   {
@@ -130,8 +156,15 @@ const SUPPORT_ORBS: {
     // is a copy padded to 1287×1287 with transparent rows only (pixels
     // unchanged). Circle measured from it: centre (644, 636) px, radius
     // 532 px. Composition is in the asset — no zoom override.
-    content: { url: orbTextures.colorCloud.url, uvCentre: { u: 0.5006, v: 0.5062 }, uvRadius: 0.413 },
-    slot: clusterSlot({ dx: 278, dy: 19, diameter: 186, order: 3 }, orbTextures.colorCloud.mobileId),
+    content: {
+      url: orbTextures.colorCloud.url,
+      uvCentre: { u: 0.5006, v: 0.5062 },
+      uvRadius: 0.413,
+    },
+    slot: clusterSlot(
+      { dx: 278, dy: 19, diameter: 186, order: 3 },
+      orbTextures.colorCloud.mobileId,
+    ),
     intro1Id: "color-burst",
   },
   {
@@ -139,8 +172,15 @@ const SUPPORT_ORBS: {
     id: "sky-headphones-girl",
     // Circle measured from the asset (1254×1254): centre (627, 627) px,
     // radius 555 px. Composition is in the asset — no zoom override.
-    content: { url: orbTextures.skyHeadphonesGirl.url, uvCentre: { u: 0.5, v: 0.5 }, uvRadius: 0.4422 },
-    slot: clusterSlot({ dx: 205, dy: 163, diameter: 142, order: 8 }, orbTextures.skyHeadphonesGirl.mobileId),
+    content: {
+      url: orbTextures.skyHeadphonesGirl.url,
+      uvCentre: { u: 0.5, v: 0.5 },
+      uvRadius: 0.4422,
+    },
+    slot: clusterSlot(
+      { dx: 205, dy: 163, diameter: 142, order: 8 },
+      orbTextures.skyHeadphonesGirl.mobileId,
+    ),
     intro1Id: "headphones-person",
   },
   {
@@ -178,7 +218,9 @@ const HERO_DRIFT = floatForSlot(HERO_SLOT_INTRO1)
 const LIFT_DIRS = (() => {
   const spots = new Map<string, OrbFrameSpot>([
     ["hero", HERO_SLOT_INTRO1.desktop],
-    ...SUPPORT_ORBS.map((orb) => [orb.id, intro1DesktopSlot(orb.slot, orb.intro1Id).desktop] as const),
+    ...SUPPORT_ORBS.map(
+      (orb) => [orb.id, intro1DesktopSlot(orb.slot, orb.intro1Id).desktop] as const,
+    ),
   ])
   const dirOf = (spot: OrbFrameSpot) => {
     let x = 0
@@ -241,21 +283,19 @@ function SupportingOrbs({
     startTransition(() => setIncludeDesktopOrbs(isDesktop))
   }, [isDesktop])
 
-  return SUPPORT_ORBS
-    .filter((orb) => includeDesktopOrbs || orb.slot.mobile !== null)
-    .map((orb) => (
-      <GlassOrb
-        key={orb.id}
-        pointer={pointer}
-        reducedMotion={reducedMotion}
-        content={orb.content}
-        slot={intro1DesktopSlot(orb.slot, orb.intro1Id)}
-        mobileFit={MOBILE_BOUNDS}
-        desktopFit={DESKTOP_BOUNDS}
-        drift={SUPPORT_DRIFTS.get(orb.id)!}
-        liftDir={LIFT_DIRS.support.get(orb.id)}
-      />
-    ))
+  return SUPPORT_ORBS.filter((orb) => includeDesktopOrbs || orb.slot.mobile !== null).map((orb) => (
+    <GlassOrb
+      key={orb.id}
+      pointer={pointer}
+      reducedMotion={reducedMotion}
+      content={orb.content}
+      slot={intro1DesktopSlot(orb.slot, orb.intro1Id)}
+      mobileFit={MOBILE_BOUNDS}
+      desktopFit={DESKTOP_BOUNDS}
+      drift={SUPPORT_DRIFTS.get(orb.id)!}
+      liftDir={LIFT_DIRS.support.get(orb.id)}
+    />
+  ))
 }
 
 function canUseWebGL(): boolean {

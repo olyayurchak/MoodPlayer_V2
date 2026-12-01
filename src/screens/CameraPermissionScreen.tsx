@@ -9,7 +9,11 @@ import { cameraPermissionFeatures } from "../data/cameraPermissionFeatures"
 import { copy as t } from "../content/copy"
 import type { CameraStreamStatus } from "../camera/useCameraStream"
 import { useScanProgress } from "../camera/useScanProgress"
-import { preloadFaceLandmarker, type ExpressionSnapshot, type FaceLandmarkerStatus } from "../camera/useFaceLandmarker"
+import {
+  preloadFaceLandmarker,
+  type ExpressionSnapshot,
+  type FaceLandmarkerStatus,
+} from "../camera/useFaceLandmarker"
 import { useExpressionSampler } from "../camera/useExpressionSampler"
 import type { MoodId } from "../data/moods"
 import { useFadeTransition } from "../hooks/useFadeTransition"
@@ -292,9 +296,12 @@ export default function CameraPermissionScreen({
       scanAttemptRef.current === scanResetKey,
     [isScanning, stream, isStreamCurrent, scanResetKey],
   )
-  const handleValidScanChange = useCallback((next: boolean) => {
-    if (isCurrentScan()) setIsValidScanning(next)
-  }, [isCurrentScan])
+  const handleValidScanChange = useCallback(
+    (next: boolean) => {
+      if (isCurrentScan()) setIsValidScanning(next)
+    },
+    [isCurrentScan],
+  )
   const canAccumulateScan = isScanning && !!stream && isValidScanning
   const { progress: scanProgress, completed: scanCompleted } = useScanProgress(
     canAccumulateScan,
@@ -303,23 +310,33 @@ export default function CameraPermissionScreen({
   )
 
   // Reset scan progress and buffered expression samples together on retry.
-  const { recordSample, getAnalysis } = useExpressionSampler(canAccumulateScan, scanResetKey, scanCompleted)
-  const handleBlendshapesChange = useCallback((blendshapes: ExpressionSnapshot | null) => {
-    if (isCurrentScan()) recordSample(blendshapes)
-  }, [isCurrentScan, recordSample])
+  const { recordSample, getAnalysis } = useExpressionSampler(
+    canAccumulateScan,
+    scanResetKey,
+    scanCompleted,
+  )
+  const handleBlendshapesChange = useCallback(
+    (blendshapes: ExpressionSnapshot | null) => {
+      if (isCurrentScan()) recordSample(blendshapes)
+    },
+    [isCurrentScan, recordSample],
+  )
 
   // Reports this mounted `ScanningVisual` instance's own MediaPipe status —
   // see `CameraErrorKind`'s doc comment above. Only a transition *into*
   // `"error"` is acted on here; every other status already has its own
   // existing handling entirely inside `ScanningVisual` (its `caption`),
   // so this effect has nothing to do for those beyond the no-op branch.
-  const handleFaceStatusChange = useCallback((status: FaceLandmarkerStatus) => {
-    if (status !== "error" || !isCurrentScan()) return
-    scanAttemptRef.current++
-    setIsValidScanning(false)
-    setErrorKind("mediapipe")
-    onScanFailure()
-  }, [isCurrentScan, onScanFailure])
+  const handleFaceStatusChange = useCallback(
+    (status: FaceLandmarkerStatus) => {
+      if (status !== "error" || !isCurrentScan()) return
+      scanAttemptRef.current++
+      setIsValidScanning(false)
+      setErrorKind("mediapipe")
+      onScanFailure()
+    },
+    [isCurrentScan, onScanFailure],
+  )
 
   useEffect(() => {
     if (!scanCompleted || !isCurrentScan()) return
@@ -371,12 +388,11 @@ export default function CameraPermissionScreen({
         : errorKind === "mediapipe"
           ? t.cameraPermission.errorMediaPipeSubtitle
           : t.cameraPermission.body
-  const ctaLabel =
-    showRequestingLabel
-      ? t.cameraPermission.requestingLabel
-      : errorKind !== null
-        ? t.cameraPermission.tryAgainLabel
-        : undefined
+  const ctaLabel = showRequestingLabel
+    ? t.cameraPermission.requestingLabel
+    : errorKind !== null
+      ? t.cameraPermission.tryAgainLabel
+      : undefined
   // Allow Camera: starts the face model loading alongside the permission
   // request (never waiting on it), so it overlaps the browser prompt.
   const handleAllowCamera = useCallback(() => {
@@ -415,7 +431,9 @@ export default function CameraPermissionScreen({
                 <h1 className="text-[38px] font-medium leading-[1.2] text-white lg:whitespace-nowrap lg:text-[60px]">
                   {heading}
                 </h1>
-                <p className="w-full font-light leading-[1.4] text-[18px] text-[#f1f1f1] lg:w-[508px]">{subtitle}</p>
+                <p className="w-full font-light leading-[1.4] text-[18px] text-[#f1f1f1] lg:w-[508px]">
+                  {subtitle}
+                </p>
               </div>
 
               {/* `w-[280px]` (was) → `w-[322px]`. The third bullet's copy
@@ -456,7 +474,9 @@ export default function CameraPermissionScreen({
               ) : (
                 <CameraPermissionCta
                   onClick={ctaOnClick}
-                  disabled={cameraStatus === "requesting" || (errorKind === "mediapipe" && requestPending)}
+                  disabled={
+                    cameraStatus === "requesting" || (errorKind === "mediapipe" && requestPending)
+                  }
                   label={ctaLabel}
                 />
               )}

@@ -325,7 +325,9 @@ export const PLAYER_SPECTRUM: Record<MoodId, MoodSpectrum> = {
  *  artwork / selected-state edges) without changing the hues. */
 export function spectrumGradient(spectrum: MoodSpectrum, strength = 1, angle = 105) {
   const stop = (color: string) =>
-    strength >= 1 ? color : `color-mix(in oklab, ${color} ${Math.round(strength * 100)}%, transparent)`
+    strength >= 1
+      ? color
+      : `color-mix(in oklab, ${color} ${Math.round(strength * 100)}%, transparent)`
   return `linear-gradient(${angle}deg in oklab, ${stop(spectrum.start)} 0%, ${stop(spectrum.mid)} 50%, ${stop(spectrum.end)} 100%)`
 }
 

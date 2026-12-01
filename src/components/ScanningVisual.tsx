@@ -1,7 +1,11 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react"
 import { CIRCLE_FILL_STYLE, MOBILE_ORB_PX, MOBILE_ORB_STYLE } from "./CameraPermissionVisual"
 import { drawFaceMesh, type MeshLayer } from "../camera/faceMeshDraw"
-import { useFaceLandmarker, type ExpressionSnapshot, type FaceLandmarkerStatus } from "../camera/useFaceLandmarker"
+import {
+  useFaceLandmarker,
+  type ExpressionSnapshot,
+  type FaceLandmarkerStatus,
+} from "../camera/useFaceLandmarker"
 import { FADE_ANCHOR_A, FADE_ANCHOR_B, useHeadPose } from "../camera/useHeadPose"
 import { copy as t } from "../content/copy"
 
@@ -119,7 +123,6 @@ export default forwardRef<ScanningVisualHandle, ScanningVisualProps>(function Sc
   { stream, onValidScanChange, onFaceStatusChange, onBlendshapesChange },
   ref,
 ) {
-
   // The Mobile tree's `<video>` doubles as the detection source (see doc
   // comment above) — a callback ref (state, not a plain `useRef`) so the
   // `useFaceLandmarker` effect below actually re-runs once the element is
@@ -255,7 +258,11 @@ export default forwardRef<ScanningVisualHandle, ScanningVisualProps>(function Sc
     const isStrongTurn = poseState === "strong"
 
     const layers: MeshLayer[] | null =
-      !isStrongTurn && tessellationConnectors && keyLandmarkIndices && contourConnectors && lipsConnectors
+      !isStrongTurn &&
+      tessellationConnectors &&
+      keyLandmarkIndices &&
+      contourConnectors &&
+      lipsConnectors
         ? [
             {
               connectors: tessellationConnectors,
@@ -307,12 +314,30 @@ export default forwardRef<ScanningVisualHandle, ScanningVisualProps>(function Sc
       const ctx = canvas.getContext("2d")
       if (!ctx) continue
       if (landmarks && videoSize && layers) {
-        drawFaceMesh(ctx, landmarks, layers, videoSize.width, videoSize.height, canvas.width, canvas.height)
+        drawFaceMesh(
+          ctx,
+          landmarks,
+          layers,
+          videoSize.width,
+          videoSize.height,
+          canvas.width,
+          canvas.height,
+        )
       } else {
         ctx.clearRect(0, 0, canvas.width, canvas.height)
       }
     }
-  }, [landmarks, videoSize, tessellationConnectors, keyLandmarkIndices, contourConnectors, lipsConnectors, farSide, fadeIntensity, poseState])
+  }, [
+    landmarks,
+    videoSize,
+    tessellationConnectors,
+    keyLandmarkIndices,
+    contourConnectors,
+    lipsConnectors,
+    farSide,
+    fadeIntensity,
+    poseState,
+  ])
 
   // No stream yet = still being (re-)acquired for this scan ("Scan again"):
   // a failed request leaves the scanning visual for an error state instead.
@@ -353,8 +378,19 @@ export default forwardRef<ScanningVisualHandle, ScanningVisualProps>(function Sc
         style={MOBILE_ORB_STYLE}
       >
         <div className="absolute inset-0 overflow-hidden rounded-full [transform:scaleX(-1)]">
-          <video ref={setDetectionVideoEl} muted playsInline autoPlay className="absolute inset-0 size-full object-cover" />
-          <canvas ref={canvasMobileRef} width={MOBILE_ORB_PX} height={MOBILE_ORB_PX} className="absolute inset-0 size-full" />
+          <video
+            ref={setDetectionVideoEl}
+            muted
+            playsInline
+            autoPlay
+            className="absolute inset-0 size-full object-cover"
+          />
+          <canvas
+            ref={canvasMobileRef}
+            width={MOBILE_ORB_PX}
+            height={MOBILE_ORB_PX}
+            className="absolute inset-0 size-full"
+          />
         </div>
         {/* Glass orb, shared with `CameraPermissionVisual` (`.scanner-orb-glass`) — above the live feed, below the caption. */}
         <div aria-hidden="true" className="scanner-orb-glass">
@@ -364,7 +400,11 @@ export default forwardRef<ScanningVisualHandle, ScanningVisualProps>(function Sc
           </span>
         </div>
         {caption && (
-          <div className="absolute inset-x-0 bottom-[24px] flex justify-center px-[12px]" role="status" aria-live="polite">
+          <div
+            className="absolute inset-x-0 bottom-[24px] flex justify-center px-[12px]"
+            role="status"
+            aria-live="polite"
+          >
             <span className="rounded-full bg-[rgba(0,0,0,0.45)] px-[10px] py-[4px] text-center text-[11px] font-light leading-[1.2] text-white">
               {caption}
             </span>
@@ -378,8 +418,19 @@ export default forwardRef<ScanningVisualHandle, ScanningVisualProps>(function Sc
         style={CIRCLE_FILL_STYLE}
       >
         <div className="absolute inset-0 overflow-hidden rounded-full [transform:scaleX(-1)]">
-          <video ref={videoDesktopRef} muted playsInline autoPlay className="absolute inset-0 size-full object-cover" />
-          <canvas ref={canvasDesktopRef} width={491} height={491} className="absolute inset-0 size-full" />
+          <video
+            ref={videoDesktopRef}
+            muted
+            playsInline
+            autoPlay
+            className="absolute inset-0 size-full object-cover"
+          />
+          <canvas
+            ref={canvasDesktopRef}
+            width={491}
+            height={491}
+            className="absolute inset-0 size-full"
+          />
         </div>
         {/* Glass orb, shared with `CameraPermissionVisual` (`.scanner-orb-glass`) — above the live feed, below the caption. */}
         <div aria-hidden="true" className="scanner-orb-glass">
@@ -389,7 +440,11 @@ export default forwardRef<ScanningVisualHandle, ScanningVisualProps>(function Sc
           </span>
         </div>
         {caption && (
-          <div className="absolute inset-x-0 bottom-[28px] flex justify-center" role="status" aria-live="polite">
+          <div
+            className="absolute inset-x-0 bottom-[28px] flex justify-center"
+            role="status"
+            aria-live="polite"
+          >
             <span className="rounded-full bg-[rgba(0,0,0,0.45)] px-[16px] py-[8px] text-center text-[14px] font-light leading-[1.2] text-white">
               {caption}
             </span>

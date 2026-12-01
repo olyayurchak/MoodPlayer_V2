@@ -48,7 +48,10 @@ export default function MobileGesturePopover({
     "open-palm": { caption: t.player.gestures.openPalm, action: t.player.gestures.actionPlay },
     "closed-fist": { caption: t.player.gestures.closedFist, action: t.player.gestures.actionPause },
     "thumb-up": { caption: t.player.gestures.thumbUp, action: t.player.gestures.actionNext },
-    "thumb-down": { caption: t.player.gestures.thumbDown, action: t.player.gestures.actionPrevious },
+    "thumb-down": {
+      caption: t.player.gestures.thumbDown,
+      action: t.player.gestures.actionPrevious,
+    },
   }
 
   return (
@@ -81,7 +84,9 @@ export default function MobileGesturePopover({
             onClick={() => onGesturesChange(!gesturesOn)}
             style={gesturesOn ? { backgroundImage: spectrumGradient(palette, 1, 90) } : undefined}
             className={`relative h-[30px] w-[52px] shrink-0 rounded-pill border-[1.5px] before:absolute before:inset-x-0 before:-inset-y-[7px] before:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
-              gesturesOn ? "border-transparent bg-origin-border" : "border-[rgba(255,255,255,0.25)] bg-[rgba(255,255,255,0.08)]"
+              gesturesOn
+                ? "border-transparent bg-origin-border"
+                : "border-[rgba(255,255,255,0.25)] bg-[rgba(255,255,255,0.08)]"
             }`}
           >
             <span
@@ -104,8 +109,12 @@ export default function MobileGesturePopover({
               alt=""
               className={`size-[32px] shrink-0 object-cover opacity-60 ${entry.flipVertical ? "-scale-y-100" : ""}`}
             />
-            <p className="text-[12px] font-light leading-[1.2] text-[#cfcfcf]">{labels[entry.id].caption}</p>
-            <p className="whitespace-nowrap text-[14px] font-medium leading-[1.2] text-white">{labels[entry.id].action}</p>
+            <p className="text-[12px] font-light leading-[1.2] text-[#cfcfcf]">
+              {labels[entry.id].caption}
+            </p>
+            <p className="whitespace-nowrap text-[14px] font-medium leading-[1.2] text-white">
+              {labels[entry.id].action}
+            </p>
           </li>
         ))}
       </ul>

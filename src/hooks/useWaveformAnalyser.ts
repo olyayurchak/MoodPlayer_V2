@@ -397,51 +397,58 @@ export function useWaveformAnalyser({
     gain.gain.setTargetAtTime(outputGain ?? 1, ctx.currentTime, 0.015)
   }, [outputGain])
 
-  const ensureStarted = useCallback((trustedActivation = false) => {
-    if (ownerRef.current === null) return
-    if (!audioContextRef.current) {
-      if (reducedMotionRef.current && outputGainRef.current === undefined) return
-      const AudioContextCtor =
-        window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-      if (!AudioContextCtor) return // Web Audio unsupported — stay a no-op
-      let ctx: AudioContext | null = null
-      let analyser: AnalyserNode | null = null
-      let gain: GainNode | null = null
-      try {
-        ctx = new AudioContextCtor()
-        analyser = ctx.createAnalyser()
-        analyser.fftSize = FFT_SIZE
-        analyser.smoothingTimeConstant = 0.8
-        gain = ctx.createGain()
-        gain.gain.value = outputGainRef.current ?? 1
-        analyser.connect(gain)
-        gain.connect(ctx.destination)
-      } catch {
-        analyser?.disconnect()
-        gain?.disconnect()
-        closeContext(ctx)
-        return
+  const ensureStarted = useCallback(
+    (trustedActivation = false) => {
+      if (ownerRef.current === null) return
+      if (!audioContextRef.current) {
+        if (reducedMotionRef.current && outputGainRef.current === undefined) return
+        const AudioContextCtor =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+        if (!AudioContextCtor) return // Web Audio unsupported — stay a no-op
+        let ctx: AudioContext | null = null
+        let analyser: AnalyserNode | null = null
+        let gain: GainNode | null = null
+        try {
+          ctx = new AudioContextCtor()
+          analyser = ctx.createAnalyser()
+          analyser.fftSize = FFT_SIZE
+          analyser.smoothingTimeConstant = 0.8
+          gain = ctx.createGain()
+          gain.gain.value = outputGainRef.current ?? 1
+          analyser.connect(gain)
+          gain.connect(ctx.destination)
+        } catch {
+          analyser?.disconnect()
+          gain?.disconnect()
+          closeContext(ctx)
+          return
+        }
+        audioContextRef.current = ctx
+        analyserRef.current = analyser
+        gainRef.current = gain
       }
-      audioContextRef.current = ctx
-      analyserRef.current = analyser
-      gainRef.current = gain
-    }
-    resumeExisting(trustedActivation)
-    rewireSourceNode()
-  }, [resumeExisting, rewireSourceNode])
+      resumeExisting(trustedActivation)
+      rewireSourceNode()
+    },
+    [resumeExisting, rewireSourceNode],
+  )
 
-  const subscribe = useCallback((listener: WaveformFrameListener) => {
-    listenersRef.current.add(listener)
-    // Hands the subscriber an immediate first frame (whatever the shared
-    // loop's current levels already are) rather than leaving it at
-    // whatever `PlayerWaveform`'s own initial static render assumed, in
-    // case it's subscribing mid-playback (e.g. a resize crossing the
-    // `lg` breakpoint remounts the other copy).
-    listener(ensureScalesSized())
-    return () => {
-      listenersRef.current.delete(listener)
-    }
-  }, [ensureScalesSized])
+  const subscribe = useCallback(
+    (listener: WaveformFrameListener) => {
+      listenersRef.current.add(listener)
+      // Hands the subscriber an immediate first frame (whatever the shared
+      // loop's current levels already are) rather than leaving it at
+      // whatever `PlayerWaveform`'s own initial static render assumed, in
+      // case it's subscribing mid-playback (e.g. a resize crossing the
+      // `lg` breakpoint remounts the other copy).
+      listener(ensureScalesSized())
+      return () => {
+        listenersRef.current.delete(listener)
+      }
+    },
+    [ensureScalesSized],
+  )
 
   return { ensureStarted, resumeExisting, subscribe }
 }

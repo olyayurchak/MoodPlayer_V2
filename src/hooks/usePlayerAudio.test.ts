@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { usePlayerAudio } from "./usePlayerAudio"
 
 vi.mock("react", async (importOriginal) => ({
-  ...await importOriginal<typeof import("react")>(),
-  useCallback: <T,>(callback: T) => callback,
+  ...(await importOriginal<typeof import("react")>()),
+  useCallback: <T>(callback: T) => callback,
   useEffect: vi.fn(),
   useRef: vi.fn(),
   useState: vi.fn(),
@@ -36,7 +36,9 @@ class TestAudio extends EventTarget {
   volume = 1
   preload = ""
   attempts: ReturnType<typeof deferredPlay>[] = []
-  constructor(public src = "") { super() }
+  constructor(public src = "") {
+    super()
+  }
 
   play = vi.fn(() => {
     const attempt = deferredPlay()
@@ -45,7 +47,9 @@ class TestAudio extends EventTarget {
     return attempt.promise
   })
 
-  pause = vi.fn(() => { this.paused = true })
+  pause = vi.fn(() => {
+    this.paused = true
+  })
 
   started(index: number) {
     this.dispatchEvent(new Event("play"))
@@ -75,16 +79,21 @@ function mount(initial = "first.mp3") {
     let refIndex = 0
     let stateIndex = 0
     const effects: Array<Parameters<typeof useEffect>[0]> = []
-    vi.mocked(useRef).mockImplementation((value) => refs[refIndex++] ??= { current: value })
+    vi.mocked(useRef).mockImplementation((value) => (refs[refIndex++] ??= { current: value }))
     vi.mocked(useState).mockImplementation((value?: unknown) => {
       const index = stateIndex++
       if (!(index in states)) states[index] = value
-      return [states[index], (update: SetStateAction<unknown>) => {
-        writes()
-        states[index] = typeof update === "function" ? update(states[index]) : update
-      }]
+      return [
+        states[index],
+        (update: SetStateAction<unknown>) => {
+          writes()
+          states[index] = typeof update === "function" ? update(states[index]) : update
+        },
+      ]
     })
-    vi.mocked(useEffect).mockImplementation((effect) => { effects.push(effect) })
+    vi.mocked(useEffect).mockImplementation((effect) => {
+      effects.push(effect)
+    })
     const audio = usePlayerAudio(src)
     if (runEffects) {
       const disposals = effects.map((effect) => effect())
@@ -111,21 +120,24 @@ function mount(initial = "first.mp3") {
 }
 
 describe("Player audio playback attempts", () => {
-  it.each(["NotAllowedError", "AbortError"])("leaves %s retryable on the same source", async (name) => {
-    const player = mount()
-    const element = player.element()
-    expect(element.play).not.toHaveBeenCalled()
-    player.audio().toggle()
-    await element.attempts[0].fail(name)
-    expect(player.audio().status).toBe("paused")
-    expect(element.paused).toBe(true)
-    expect(element.play).toHaveBeenCalledTimes(1)
+  it.each(["NotAllowedError", "AbortError"])(
+    "leaves %s retryable on the same source",
+    async (name) => {
+      const player = mount()
+      const element = player.element()
+      expect(element.play).not.toHaveBeenCalled()
+      player.audio().toggle()
+      await element.attempts[0].fail(name)
+      expect(player.audio().status).toBe("paused")
+      expect(element.paused).toBe(true)
+      expect(element.play).toHaveBeenCalledTimes(1)
 
-    player.audio().toggle()
-    element.started(1)
-    expect(player.element()).toBe(element)
-    expect(player.audio().status).toBe("playing")
-  })
+      player.audio().toggle()
+      element.started(1)
+      expect(player.element()).toBe(element)
+      expect(player.audio().status).toBe("playing")
+    },
+  )
 
   it("ignores rejection after rapid Play and intentional Pause", async () => {
     const player = mount()
@@ -141,34 +153,40 @@ describe("Player audio playback attempts", () => {
     expect(element.play).toHaveBeenCalledTimes(1)
   })
 
-  it.each(["toggle", "play"] as const)("ignores an obsolete same-element rejection after newer %s", async (command) => {
-    const player = mount()
-    const element = player.element()
-    player.audio().play()
-    if (command === "toggle") player.audio().pause()
-    player.audio()[command]()
-    element.started(1)
-    await element.attempts[0].fail("NotAllowedError")
-    expect(player.audio().status).toBe("playing")
-    expect(element.paused).toBe(false)
-    expect(element.play).toHaveBeenCalledTimes(2)
-  })
+  it.each(["toggle", "play"] as const)(
+    "ignores an obsolete same-element rejection after newer %s",
+    async (command) => {
+      const player = mount()
+      const element = player.element()
+      player.audio().play()
+      if (command === "toggle") player.audio().pause()
+      player.audio()[command]()
+      element.started(1)
+      await element.attempts[0].fail("NotAllowedError")
+      expect(player.audio().status).toBe("playing")
+      expect(element.paused).toBe(false)
+      expect(element.play).toHaveBeenCalledTimes(2)
+    },
+  )
 
-  it.each([false, true])("continues playback on replacement with prior playback started = %s", async (started) => {
-    const player = mount()
-    const first = player.element()
-    player.audio().play()
-    if (started) first.started(0)
-    player.select("next.mp3")
-    const next = player.element()
-    expect(first.paused).toBe(true)
-    expect(first.src).toBe("")
-    expect(next.play).toHaveBeenCalledOnce()
-    next.started(0)
-    if (!started) await first.attempts[0].fail("NotAllowedError")
-    first.dispatchEvent(new Event("error"))
-    expect(player.audio().status).toBe("playing")
-  })
+  it.each([false, true])(
+    "continues playback on replacement with prior playback started = %s",
+    async (started) => {
+      const player = mount()
+      const first = player.element()
+      player.audio().play()
+      if (started) first.started(0)
+      player.select("next.mp3")
+      const next = player.element()
+      expect(first.paused).toBe(true)
+      expect(first.src).toBe("")
+      expect(next.play).toHaveBeenCalledOnce()
+      next.started(0)
+      if (!started) await first.attempts[0].fail("NotAllowedError")
+      first.dispatchEvent(new Event("error"))
+      expect(player.audio().status).toBe("playing")
+    },
+  )
 
   it("keeps an intentionally paused replacement paused despite late fulfillment", async () => {
     const player = mount()
@@ -192,21 +210,24 @@ describe("Player audio playback attempts", () => {
     expect(player.element().play).toHaveBeenCalledOnce()
   })
 
-  it.each(["reject", "fulfill"])("ignores a promise that settles after unmount (%s)", async (outcome) => {
-    const player = mount()
-    const element = player.element()
-    player.audio().play()
-    player.unmount()
-    player.writes.mockClear()
-    if (outcome === "reject") await element.attempts[0].fail("NotAllowedError")
-    else {
-      element.attempts[0].resolve()
-      await element.attempts[0].promise
-    }
-    expect(element.paused).toBe(true)
-    expect(player.audio().getAudioElement()).toBeNull()
-    expect(player.writes).not.toHaveBeenCalled()
-  })
+  it.each(["reject", "fulfill"])(
+    "ignores a promise that settles after unmount (%s)",
+    async (outcome) => {
+      const player = mount()
+      const element = player.element()
+      player.audio().play()
+      player.unmount()
+      player.writes.mockClear()
+      if (outcome === "reject") await element.attempts[0].fail("NotAllowedError")
+      else {
+        element.attempts[0].resolve()
+        await element.attempts[0].promise
+      }
+      expect(element.paused).toBe(true)
+      expect(player.audio().getAudioElement()).toBeNull()
+      expect(player.writes).not.toHaveBeenCalled()
+    },
+  )
 
   it.each(["unsupported", "media error", "media error on rejection", "missing"])(
     "retains terminal handling for %s and allows another track",
@@ -276,28 +297,31 @@ describe("Player audio native playback state", () => {
     expect(player.audio().status).toBe("playing")
   })
 
-  it.each(["pending", "buffering"])("can pause %s and ignores queued playback events", async (phase) => {
-    const player = mount()
-    const element = player.element()
-    player.audio().play()
-    element.dispatchEvent(new Event("play"))
-    if (phase === "buffering") {
-      element.dispatchEvent(new Event("playing"))
-      element.readyState = 2
-      element.dispatchEvent(new Event("waiting"))
-    }
-    expect(player.audio().status).toBe(phase)
+  it.each(["pending", "buffering"])(
+    "can pause %s and ignores queued playback events",
+    async (phase) => {
+      const player = mount()
+      const element = player.element()
+      player.audio().play()
+      element.dispatchEvent(new Event("play"))
+      if (phase === "buffering") {
+        element.dispatchEvent(new Event("playing"))
+        element.readyState = 2
+        element.dispatchEvent(new Event("waiting"))
+      }
+      expect(player.audio().status).toBe(phase)
 
-    player.audio().toggle()
-    expect(player.audio().hasPlaybackIntent()).toBe(false)
-    element.dispatchEvent(new Event("play"))
-    element.readyState = 3
-    element.dispatchEvent(new Event("playing"))
-    element.dispatchEvent(new Event("pause"))
-    element.dispatchEvent(new Event("waiting"))
-    await element.attempts[0].fail("AbortError")
-    expect(player.audio().status).toBe("paused")
-  })
+      player.audio().toggle()
+      expect(player.audio().hasPlaybackIntent()).toBe(false)
+      element.dispatchEvent(new Event("play"))
+      element.readyState = 3
+      element.dispatchEvent(new Event("playing"))
+      element.dispatchEvent(new Event("pause"))
+      element.dispatchEvent(new Event("waiting"))
+      await element.attempts[0].fail("AbortError")
+      expect(player.audio().status).toBe("paused")
+    },
+  )
 
   it("ignores an old pause event while the new attempt is underway", () => {
     const player = mount()
@@ -374,20 +398,23 @@ describe("Playback completion ownership", () => {
     expect(consumeCompletion(completion)).toBe(false)
   })
 
-  it.each(["selection", "replacement", "unmount"])("revokes accepted completion on %s", (action) => {
-    const player = mount()
-    const oldElement = player.element()
-    finish(oldElement)
-    const { completion, consumeCompletion, invalidateCompletion } = player.audio()
-    if (completion === null) throw new Error("Expected a completion")
-    if (action === "selection") invalidateCompletion()
-    if (action === "replacement") player.select("next.mp3")
-    if (action === "unmount") player.unmount()
-    expect(consumeCompletion(completion)).toBe(false)
-    finish(oldElement)
-    expect(consumeCompletion(completion)).toBe(false)
-    expect(player.audio().completion).toBe(completion)
-  })
+  it.each(["selection", "replacement", "unmount"])(
+    "revokes accepted completion on %s",
+    (action) => {
+      const player = mount()
+      const oldElement = player.element()
+      finish(oldElement)
+      const { completion, consumeCompletion, invalidateCompletion } = player.audio()
+      if (completion === null) throw new Error("Expected a completion")
+      if (action === "selection") invalidateCompletion()
+      if (action === "replacement") player.select("next.mp3")
+      if (action === "unmount") player.unmount()
+      expect(consumeCompletion(completion)).toBe(false)
+      finish(oldElement)
+      expect(consumeCompletion(completion)).toBe(false)
+      expect(player.audio().completion).toBe(completion)
+    },
+  )
 
   it("accepts a fresh completion after replaying the same element", () => {
     const player = mount()

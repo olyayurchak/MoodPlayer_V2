@@ -124,7 +124,11 @@ export const CIRCLE_FILL_STYLE = { backgroundImage: PANEL_FILL_GRADIENT }
  *  Scanning and Vibe Result, so the orb never changes size between those
  *  stages. Desktop keeps its own `size-[491px]`. */
 export const MOBILE_ORB_PX = 248
-export const MOBILE_ORB_STYLE = { ...CIRCLE_FILL_STYLE, width: MOBILE_ORB_PX, height: MOBILE_ORB_PX }
+export const MOBILE_ORB_STYLE = {
+  ...CIRCLE_FILL_STYLE,
+  width: MOBILE_ORB_PX,
+  height: MOBILE_ORB_PX,
+}
 
 // Media seconds, so 2.5 seconds of video covers about 1.4 seconds at 1.8×.
 const INITIAL_BUFFER_SECONDS = 2.5
@@ -140,7 +144,8 @@ export default function CameraPermissionVisual() {
 
     const video = preloadVibeResultVideo()
     video.poster = vibeResultPoster
-    video.className = "scanner-orb-media pointer-events-none absolute inset-0 size-full rounded-full object-cover"
+    video.className =
+      "scanner-orb-media pointer-events-none absolute inset-0 size-full rounded-full object-cover"
     video.setAttribute("aria-hidden", "true")
 
     // Keep the native buffer and playhead when the visible layout changes.
@@ -161,7 +166,8 @@ export default function CameraPermissionVisual() {
     let interruptionRetried = false
     let pausedForMotion = false
     const maybeStart = () => {
-      if (!active || playbackPending || playbackBlocked || reducedMotion.matches || video.ended) return
+      if (!active || playbackPending || playbackBlocked || reducedMotion.matches || video.ended)
+        return
       if (playbackStarted && !pausedForMotion) return
       if (!playbackStarted) {
         if (video.readyState < video.HAVE_FUTURE_DATA) return

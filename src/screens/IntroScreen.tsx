@@ -53,11 +53,14 @@ export default function IntroScreen({ onCtaClick }: { onCtaClick?: () => boolean
   // Observe the import already started by the lazy render.
   useEffect(() => {
     let active = true
-    void glassOrbModule?.then(() => {
-      if (active && !activatingRef.current) void preloadVibeResultVideo()
-    }, () => {
-      // The lazy component handles import failures.
-    })
+    void glassOrbModule?.then(
+      () => {
+        if (active && !activatingRef.current) void preloadVibeResultVideo()
+      },
+      () => {
+        // The lazy component handles import failures.
+      },
+    )
     return () => {
       active = false
     }

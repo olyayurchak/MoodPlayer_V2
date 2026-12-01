@@ -1,4 +1,9 @@
-import { GESTURE_ACTIONS, GESTURE_TIMING, gestureMinScore, type GestureAction } from "./gestureConfig"
+import {
+  GESTURE_ACTIONS,
+  GESTURE_TIMING,
+  gestureMinScore,
+  type GestureAction,
+} from "./gestureConfig"
 
 /** One recognition pass, reduced to what the stabilizer needs. */
 export type GestureObservation = {
@@ -92,7 +97,11 @@ export function createGestureStabilizer(
         observation.gesture !== "None" &&
         observation.gesture !== candidate &&
         observation.score >= minScoreFor(observation.gesture)
-      if (candidate !== null && (otherGesture || now - candidateLastSeen > timing.dropoutToleranceMs)) candidate = null
+      if (
+        candidate !== null &&
+        (otherGesture || now - candidateLastSeen > timing.dropoutToleranceMs)
+      )
+        candidate = null
       if (candidate !== null) holdFrames++
       return { state: observation.handPresent ? "uncertain" : "no-hand", action: null }
     }
@@ -107,7 +116,8 @@ export function createGestureStabilizer(
     holdFrames++
     holdHits++
 
-    const held = now - candidateSince >= timing.holdMs && holdHits / holdFrames >= timing.minHoldRatio
+    const held =
+      now - candidateSince >= timing.holdMs && holdHits / holdFrames >= timing.minHoldRatio
     // `latched === null` below already proves a same-gesture repeat has
     // re-armed, so only a *different* gesture waits out the cooldown.
     const cooledDown = recognised === lastFired || now - lastFireAt >= timing.cooldownMs

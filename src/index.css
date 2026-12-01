@@ -1,11 +1,11 @@
-@import url('https://fonts.googleapis.com/css2?family=Geist:wght@300;500&family=Space+Grotesk:wght@700&display=swap');
-@import 'tailwindcss';
+@import url("https://fonts.googleapis.com/css2?family=Geist:wght@300;500&family=Space+Grotesk:wght@700&display=swap");
+@import "tailwindcss";
 
 /* Token values below are taken verbatim from the approved MoodPlayer Intro
    frames (Mobile 430x932, Desktop 1440x1024). Nothing is rounded or invented. */
 @theme {
-  --font-display: 'Space Grotesk', sans-serif;
-  --font-sans: 'Geist', sans-serif;
+  --font-display: "Space Grotesk", sans-serif;
+  --font-sans: "Geist", sans-serif;
 
   --color-bg-base: #050a18;
   --color-text-primary: #ffffff;
@@ -150,7 +150,9 @@ html {
  * animates — no *new* motion is introduced for that preference.
  */
 .cta-pill {
-  transition: border-color 250ms ease, transform 110ms ease-out;
+  transition:
+    border-color 250ms ease,
+    transform 110ms ease-out;
 }
 
 .cta-pill:focus-visible {
@@ -264,18 +266,10 @@ html {
     transform: translate3d(0, 0, 0);
   }
   25% {
-    transform: translate3d(
-      var(--bubble-float-x, 0px),
-      calc(var(--bubble-float-y, 0px) * -0.6),
-      0
-    );
+    transform: translate3d(var(--bubble-float-x, 0px), calc(var(--bubble-float-y, 0px) * -0.6), 0);
   }
   50% {
-    transform: translate3d(
-      calc(var(--bubble-float-x, 0px) * 0.2),
-      var(--bubble-float-y, 0px),
-      0
-    );
+    transform: translate3d(calc(var(--bubble-float-x, 0px) * 0.2), var(--bubble-float-y, 0px), 0);
   }
   75% {
     transform: translate3d(
@@ -1053,10 +1047,14 @@ html {
   --glow-drift-x: 120px;
   --glow-drift-y: 72px;
   animation-duration: 4s, 4s;
-  animation-delay: 0s, -2s;
+  animation-delay:
+    0s,
+    -2s;
 }
 
-[data-intro-root]:has(.mood-bubble-cluster[data-motion-paused="true"]) .intro-ambient-motion [data-glow],
+[data-intro-root]:has(.mood-bubble-cluster[data-motion-paused="true"])
+  .intro-ambient-motion
+  [data-glow],
 [data-intro-activating="true"] .intro-ambient-motion [data-glow] {
   animation-play-state: paused;
 }
@@ -1116,11 +1114,7 @@ html {
   inset: 0;
   border-radius: inherit;
   transform: rotate(-40deg);
-  background: radial-gradient(
-    ellipse 30% 2.6% at 50% 4.5%,
-    var(--orb-specular),
-    transparent 100%
-  );
+  background: radial-gradient(ellipse 30% 2.6% at 50% 4.5%, var(--orb-specular), transparent 100%);
   box-shadow: inset 0 1.4cqw 2cqw -1.4cqw var(--orb-crescent);
 }
 
@@ -1131,11 +1125,7 @@ html {
   inset: 0;
   border-radius: inherit;
   transform: rotate(140deg);
-  background: radial-gradient(
-    ellipse 30% 3.5% at 50% 5%,
-    var(--orb-warm),
-    transparent 100%
-  );
+  background: radial-gradient(ellipse 30% 3.5% at 50% 5%, var(--orb-warm), transparent 100%);
 }
 
 /* Vibe Result's captured-photo orb (`VibeResultScreen.tsx`): the same static

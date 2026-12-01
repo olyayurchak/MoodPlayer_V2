@@ -54,9 +54,26 @@ export function intro1Float(desktopIndex: number, mobileIndex: number | null): O
 
 /** `index.css` keyframes: [offset, x factor, y factor] (y down, CSS). */
 const PATHS: Record<1 | 2 | 3, readonly (readonly [number, number, number])[]> = {
-  1: [[0, 0, 0], [0.25, 1, -0.6], [0.5, 0.2, 1], [0.75, -1, 0.4], [1, 0, 0]],
-  2: [[0, 0, 0], [0.3, -0.8, 0.7], [0.65, 0.9, -0.5], [1, 0, 0]],
-  3: [[0, 0, 0], [0.2, 0.6, 0.8], [0.55, -1, -0.3], [0.8, 0.3, -0.9], [1, 0, 0]],
+  1: [
+    [0, 0, 0],
+    [0.25, 1, -0.6],
+    [0.5, 0.2, 1],
+    [0.75, -1, 0.4],
+    [1, 0, 0],
+  ],
+  2: [
+    [0, 0, 0],
+    [0.3, -0.8, 0.7],
+    [0.65, 0.9, -0.5],
+    [1, 0, 0],
+  ],
+  3: [
+    [0, 0, 0],
+    [0.2, 0.6, 0.8],
+    [0.55, -1, -0.3],
+    [0.8, 0.3, -0.9],
+    [1, 0, 0],
+  ],
 }
 
 /** CSS `ease-in-out` = cubic-bezier(0.42, 0, 0.58, 1), applied per keyframe

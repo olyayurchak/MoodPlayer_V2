@@ -159,26 +159,20 @@ export default function MoodBubble({
   const artwork: CSSProperties = flatImage
     ? {}
     : clipCircle
-    ? { transform: rotation === undefined ? undefined : `rotate(${rotation}deg)` }
-    : {
-        transform: rotation === undefined ? undefined : `rotate(${rotation}deg)`,
-        maskImage: `url("${mask}")`,
-        WebkitMaskImage: `url("${mask}")`,
-        maskMode: "alpha",
-        maskRepeat: "no-repeat",
-        maskSize: `${maskSize}px ${maskSize}px`,
-        maskPosition: `${maskInset}px ${maskInset}px`,
-      }
+      ? { transform: rotation === undefined ? undefined : `rotate(${rotation}deg)` }
+      : {
+          transform: rotation === undefined ? undefined : `rotate(${rotation}deg)`,
+          maskImage: `url("${mask}")`,
+          WebkitMaskImage: `url("${mask}")`,
+          maskMode: "alpha",
+          maskRepeat: "no-repeat",
+          maskSize: `${maskSize}px ${maskSize}px`,
+          maskPosition: `${maskInset}px ${maskInset}px`,
+        }
 
   return (
-    <div
-      className="absolute aspect-square -translate-x-1/2 -translate-y-1/2"
-      style={placement}
-    >
-      <div
-        className={`bubble-float bubble-float-${floatVariant} size-full`}
-        style={floatStyle}
-      >
+    <div className="absolute aspect-square -translate-x-1/2 -translate-y-1/2" style={placement}>
+      <div className={`bubble-float bubble-float-${floatVariant} size-full`} style={floatStyle}>
         <div
           className="bubble-motion size-full"
           data-bubble-id={id}
@@ -186,8 +180,7 @@ export default function MoodBubble({
           data-bubble-visible-size={maskSize}
           style={
             {
-              transform:
-                "translate3d(var(--bubble-shift-x, 0px), var(--bubble-shift-y, 0px), 0)",
+              transform: "translate3d(var(--bubble-shift-x, 0px), var(--bubble-shift-y, 0px), 0)",
               "--bubble-wave-x": `${responseX}px`,
               "--bubble-wave-y": `${responseY}px`,
               "--bubble-wave-delay": `${responseDelay}ms`,

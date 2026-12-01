@@ -1,4 +1,15 @@
-import { Children, isValidElement, useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from "react"
+import {
+  Children,
+  isValidElement,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactElement,
+  type ReactNode,
+} from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import PlayerScreen from "./PlayerScreen"
 import ChooseVibeCard from "../components/player/ChooseVibeCard"
@@ -8,7 +19,7 @@ import { playlistForMood } from "../data/playerTrack"
 import type { MoodId } from "../data/moods"
 
 vi.mock("react", async (importOriginal) => ({
-  ...await importOriginal<typeof import("react")>(),
+  ...(await importOriginal<typeof import("react")>()),
   useCallback: vi.fn(),
   useEffect: vi.fn(),
   useLayoutEffect: vi.fn(),
@@ -27,8 +38,12 @@ type Effect = Parameters<typeof useEffect>[0]
 type Dependencies = Parameters<typeof useEffect>[1]
 
 function dependenciesChanged(previous: Dependencies, next: Dependencies) {
-  return !previous || !next || previous.length !== next.length ||
+  return (
+    !previous ||
+    !next ||
+    previous.length !== next.length ||
     next.some((value, index) => !Object.is(value, previous[index]))
+  )
 }
 
 let unmountPlayer: (() => void) | undefined
@@ -69,7 +84,9 @@ class TestAudio extends EventTarget {
     return Promise.resolve()
   }
 
-  pause() { this.paused = true }
+  pause() {
+    this.paused = true
+  }
 
   finish() {
     this.paused = true
@@ -98,15 +115,18 @@ function mountPlayer() {
   vi.mocked(useState).mockImplementation((initial?: unknown) => {
     const index = stateIndex++
     if (!(index in state)) state[index] = typeof initial === "function" ? initial() : initial
-    return [state[index], (update: unknown) => {
-      const next = typeof update === "function" ? update(state[index]) : update
-      if (!Object.is(state[index], next)) {
-        state[index] = next
-        dirty = true
-      }
-    }]
+    return [
+      state[index],
+      (update: unknown) => {
+        const next = typeof update === "function" ? update(state[index]) : update
+        if (!Object.is(state[index], next)) {
+          state[index] = next
+          dirty = true
+        }
+      },
+    ]
   })
-  vi.mocked(useRef).mockImplementation((initial) => refs[refIndex++] ??= { current: initial })
+  vi.mocked(useRef).mockImplementation((initial) => (refs[refIndex++] ??= { current: initial }))
   vi.mocked(useCallback).mockImplementation((callback, deps) => {
     const index = callbackIndex++
     const previous = callbacks[index]
@@ -123,8 +143,12 @@ function mountPlayer() {
       })
     }
   }
-  vi.mocked(useEffect).mockImplementation((effect, deps) => scheduleEffect(effect, deps, pendingEffects))
-  vi.mocked(useLayoutEffect).mockImplementation((effect, deps) => scheduleEffect(effect, deps, pendingLayoutEffects))
+  vi.mocked(useEffect).mockImplementation((effect, deps) =>
+    scheduleEffect(effect, deps, pendingEffects),
+  )
+  vi.mocked(useLayoutEffect).mockImplementation((effect, deps) =>
+    scheduleEffect(effect, deps, pendingLayoutEffects),
+  )
   vi.stubGlobal("Audio", TestAudio)
   vi.stubGlobal("window", { matchMedia: () => new EventTarget() })
   unmountPlayer = () => effects.forEach(({ cleanup }) => cleanup?.())
@@ -147,12 +171,26 @@ function mountPlayer() {
   flush()
   return {
     flush,
-    setMood(next: MoodId) { mood = next; dirty = true },
-    get queue() { return findProps<ComponentProps<typeof UpNextPanel>>(tree, UpNextPanel)! },
-    get controls() { return findProps<ComponentProps<typeof PlayerControls>>(tree, PlayerControls)! },
-    get vibe() { return findProps<ComponentProps<typeof ChooseVibeCard>>(tree, ChooseVibeCard)! },
-    get media() { return TestAudio.latest },
-    finish() { TestAudio.latest.finish(); flush() },
+    setMood(next: MoodId) {
+      mood = next
+      dirty = true
+    },
+    get queue() {
+      return findProps<ComponentProps<typeof UpNextPanel>>(tree, UpNextPanel)!
+    },
+    get controls() {
+      return findProps<ComponentProps<typeof PlayerControls>>(tree, PlayerControls)!
+    },
+    get vibe() {
+      return findProps<ComponentProps<typeof ChooseVibeCard>>(tree, ChooseVibeCard)!
+    },
+    get media() {
+      return TestAudio.latest
+    },
+    finish() {
+      TestAudio.latest.finish()
+      flush()
+    },
   }
 }
 
@@ -188,15 +226,18 @@ describe("Player completion transitions", () => {
     expect(player.queue.currentTrackId).toBe(playlistForMood("chill")[0].id)
   })
 
-  it.each(["onNext", "onPrevious"] as const)("gives %s priority over a pending completion", (action) => {
-    const player = mountPlayer()
-    player.queue.onSelectTrack?.(happy[1].id)
-    player.flush()
-    player.media.finish()
-    player.controls[action]?.()
-    player.flush()
-    expect(player.queue.currentTrackId).toBe(happy[action === "onNext" ? 2 : 0].id)
-  })
+  it.each(["onNext", "onPrevious"] as const)(
+    "gives %s priority over a pending completion",
+    (action) => {
+      const player = mountPlayer()
+      player.queue.onSelectTrack?.(happy[1].id)
+      player.flush()
+      player.media.finish()
+      player.controls[action]?.()
+      player.flush()
+      expect(player.queue.currentTrackId).toBe(happy[action === "onNext" ? 2 : 0].id)
+    },
+  )
 
   it.each([false, true])("preserves final-track handling with Repeat = %s", (repeat) => {
     const player = mountPlayer()

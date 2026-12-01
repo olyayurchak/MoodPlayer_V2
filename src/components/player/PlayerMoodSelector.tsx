@@ -1,5 +1,9 @@
 import { MOOD_IDS, type MoodId } from "../../data/moods"
-import { PLAYER_SPECTRUM, spectrumGradient, type PlayerMoodAccent } from "../../data/playerMoodAccent"
+import {
+  PLAYER_SPECTRUM,
+  spectrumGradient,
+  type PlayerMoodAccent,
+} from "../../data/playerMoodAccent"
 import { copy as t } from "../../content/copy"
 import { MoodIcon } from "./moodIcons"
 
@@ -94,7 +98,11 @@ export default function PlayerMoodSelector({
               {isSelected && (
                 <span
                   aria-hidden="true"
-                  style={{ ...SELECTED_MOOD_PILL_RING_STYLE, padding: "1px", background: spectrumGradient(PLAYER_SPECTRUM[activeMood], 0.55) }}
+                  style={{
+                    ...SELECTED_MOOD_PILL_RING_STYLE,
+                    padding: "1px",
+                    background: spectrumGradient(PLAYER_SPECTRUM[activeMood], 0.55),
+                  }}
                   className="pointer-events-none absolute inset-0 rounded-[8px]"
                 />
               )}
@@ -125,7 +133,11 @@ export default function PlayerMoodSelector({
               {isSelected && (
                 <span
                   aria-hidden="true"
-                  style={{ ...SELECTED_MOOD_PILL_RING_STYLE, padding: "1px", background: spectrumGradient(PLAYER_SPECTRUM[activeMood], 0.55) }}
+                  style={{
+                    ...SELECTED_MOOD_PILL_RING_STYLE,
+                    padding: "1px",
+                    background: spectrumGradient(PLAYER_SPECTRUM[activeMood], 0.55),
+                  }}
                   className="pointer-events-none absolute inset-0 rounded-[8px]"
                 />
               )}

@@ -36,7 +36,14 @@ type IconProps = { size?: number; className?: string }
 
 export function ShuffleIcon({ size = 20, className }: IconProps) {
   return (
-    <svg aria-hidden width={size} height={size} viewBox="0 0 20 20" fill="none" className={className}>
+    <svg
+      aria-hidden
+      width={size}
+      height={size}
+      viewBox="0 0 20 20"
+      fill="none"
+      className={className}
+    >
       <path
         d="M2.5 14.9829L4.62499 14.9913C5.38332 14.9913 6.09166 14.6163 6.50833 13.9913L11.8333 6.00796C12.25 5.38296 12.9583 4.99961 13.7167 5.00795L17.5083 5.02463"
         stroke="currentColor"
@@ -78,7 +85,14 @@ export function ShuffleIcon({ size = 20, className }: IconProps) {
 
 export function PreviousIcon({ size = 24, className }: IconProps) {
   return (
-    <svg aria-hidden width={size} height={size} viewBox="0 0 24 24" fill="none" className={className}>
+    <svg
+      aria-hidden
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      className={className}
+    >
       <path
         d="M3.75977 18.9303C3.34977 18.9303 3.00977 18.5903 3.00977 18.1803V5.82031C3.00977 5.41031 3.34977 5.07031 3.75977 5.07031C4.16977 5.07031 4.50977 5.41031 4.50977 5.82031V18.1803C4.50977 18.5903 4.16977 18.9303 3.75977 18.9303Z"
         fill="currentColor"
@@ -93,7 +107,14 @@ export function PreviousIcon({ size = 24, className }: IconProps) {
 
 export function NextIcon({ size = 24, className }: IconProps) {
   return (
-    <svg aria-hidden width={size} height={size} viewBox="0 0 24 24" fill="none" className={className}>
+    <svg
+      aria-hidden
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      className={className}
+    >
       <path
         d="M3.75977 7.21957V16.7896C3.75977 18.7496 5.88977 19.9796 7.58977 18.9996L11.7398 16.6096L15.8898 14.2096C17.5898 13.2296 17.5898 10.7796 15.8898 9.79957L11.7398 7.39957L7.58977 5.00957C5.88977 4.02957 3.75977 5.24957 3.75977 7.21957Z"
         fill="currentColor"
@@ -108,7 +129,14 @@ export function NextIcon({ size = 24, className }: IconProps) {
 
 export function RepeatIcon({ size = 20, className }: IconProps) {
   return (
-    <svg aria-hidden width={size} height={size} viewBox="0 0 20 20" fill="none" className={className}>
+    <svg
+      aria-hidden
+      width={size}
+      height={size}
+      viewBox="0 0 20 20"
+      fill="none"
+      className={className}
+    >
       <path
         d="M11.6665 2.5L13.6998 4.45002L7.07479 4.43334C4.09979 4.43334 1.65812 6.87502 1.65812 9.86669C1.65812 11.3584 2.26645 12.7167 3.24978 13.7"
         stroke="currentColor"
@@ -164,7 +192,14 @@ export function RepeatIcon({ size = 20, className }: IconProps) {
  *  re-check this margin carefully rather than assume it still holds. */
 export function PlayGlyph({ size = 28, className }: IconProps) {
   return (
-    <svg aria-hidden width={size} height={size} viewBox="0 0 28 28" fill="none" className={className}>
+    <svg
+      aria-hidden
+      width={size}
+      height={size}
+      viewBox="0 0 28 28"
+      fill="none"
+      className={className}
+    >
       <path
         d="M20.417 12.926 12.234 8.04c-.834-.497-1.984.117-1.984 1.074v9.772c0 .958 1.15 1.572 1.984 1.074l8.183-4.885a1.226 1.226 0 0 0 0-2.148Z"
         fill="currentColor"
@@ -180,16 +215,34 @@ export function PlayGlyph({ size = 28, className }: IconProps) {
  *  rather than left at their previous, comparatively slighter size. */
 export function PauseGlyph({ size = 28, className }: IconProps) {
   return (
-    <svg aria-hidden width={size} height={size} viewBox="0 0 28 28" fill="none" className={className}>
+    <svg
+      aria-hidden
+      width={size}
+      height={size}
+      viewBox="0 0 28 28"
+      fill="none"
+      className={className}
+    >
       <rect x={7} y={6} width={5} height={16} rx={1.5} fill="currentColor" />
       <rect x={16} y={6} width={5} height={16} rx={1.5} fill="currentColor" />
     </svg>
   )
 }
 
-export function VolumeIcon({ size = 20, className, muted = false }: IconProps & { muted?: boolean }) {
+export function VolumeIcon({
+  size = 20,
+  className,
+  muted = false,
+}: IconProps & { muted?: boolean }) {
   return (
-    <svg aria-hidden width={size} height={size} viewBox="0 0 20 20" fill="none" className={className}>
+    <svg
+      aria-hidden
+      width={size}
+      height={size}
+      viewBox="0 0 20 20"
+      fill="none"
+      className={className}
+    >
       <path
         d="M2.5 7.5h2.917L9.375 4.17a.417.417 0 0 1 .625.36v11.14a.417.417 0 0 1-.625.361L5.417 12.5H2.5a.417.417 0 0 1-.417-.417v-4.166c0-.23.187-.417.417-.417Z"
         fill="currentColor"
@@ -203,7 +256,12 @@ export function VolumeIcon({ size = 20, className, muted = false }: IconProps & 
         />
       )}
       {muted && (
-        <path d="m14.5 8 4 4m0-4-4 4" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" />
+        <path
+          d="m14.5 8 4 4m0-4-4 4"
+          stroke="currentColor"
+          strokeWidth={1.4}
+          strokeLinecap="round"
+        />
       )}
     </svg>
   )

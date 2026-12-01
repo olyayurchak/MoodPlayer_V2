@@ -31,7 +31,9 @@ export function delaunayTriangulate(points: Point2D[]): [number, number, number]
 
     // Every triangle whose circumcircle contains this point can no longer
     // be part of a valid Delaunay triangulation once the point is added.
-    const bad = triangles.filter((t) => inCircumcircle(p, allPoints[t.a], allPoints[t.b], allPoints[t.c]))
+    const bad = triangles.filter((t) =>
+      inCircumcircle(p, allPoints[t.a], allPoints[t.b], allPoints[t.c]),
+    )
 
     // The union of those triangles forms a polygonal hole around the new
     // point; its boundary is exactly the edges that belong to only one
@@ -45,7 +47,9 @@ export function delaunayTriangulate(points: Point2D[]): [number, number, number]
         [t.c, t.a],
       ]
       for (const edge of edges) {
-        const sharedByAnotherBadTriangle = bad.some((other) => other !== t && triangleHasEdge(other, edge))
+        const sharedByAnotherBadTriangle = bad.some(
+          (other) => other !== t && triangleHasEdge(other, edge),
+        )
         if (!sharedByAnotherBadTriangle) boundary.push(edge)
       }
     }

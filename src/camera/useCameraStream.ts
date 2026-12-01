@@ -1,12 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
 export type CameraStreamStatus =
-  | "idle"
-  | "requesting"
-  | "granted"
-  | "denied"
-  | "unavailable"
-  | "error"
+  "idle" | "requesting" | "granted" | "denied" | "unavailable" | "error"
 
 type UseCameraStreamResult = {
   stream: MediaStream | null
@@ -88,56 +83,54 @@ export function useCameraStream(): UseCameraStreamResult {
       if (mountedRef.current) setRequestPending(false)
     }
 
-    navigator.mediaDevices
-      .getUserMedia({ video: { facingMode: "user" }, audio: false })
-      .then(
-        (mediaStream) => {
-          if (pendingRequestRef.current !== request || !request.valid) {
-            mediaStream.getTracks().forEach((track) => track.stop())
-            freeRequestSlot()
-            return
-          }
-
-          const videoTracks = mediaStream.getVideoTracks()
-          const handleEnded = () => {
-            if (ownedStreamRef.current !== owned) return
-            stopOwnedStream()
-            grantedRef.current = false
-            setStatus("unavailable")
-            setStream(null)
-          }
-          const owned = { stream: mediaStream, videoTracks, handleEnded }
-          ownedStreamRef.current = owned
-          for (const track of videoTracks) track.addEventListener("ended", handleEnded)
-
-          // The track can already have ended before listener registration.
-          if (allVideoTracksLive(videoTracks)) {
-            grantedRef.current = true
-            setStatus("granted")
-            setStream(mediaStream)
-          } else {
-            handleEnded()
-          }
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false }).then(
+      (mediaStream) => {
+        if (pendingRequestRef.current !== request || !request.valid) {
+          mediaStream.getTracks().forEach((track) => track.stop())
           freeRequestSlot()
-        },
-        (error: unknown) => {
-          if (pendingRequestRef.current !== request || !request.valid) {
-            freeRequestSlot()
-            return
-          }
+          return
+        }
 
+        const videoTracks = mediaStream.getVideoTracks()
+        const handleEnded = () => {
+          if (ownedStreamRef.current !== owned) return
+          stopOwnedStream()
           grantedRef.current = false
-          const name = error instanceof DOMException ? error.name : undefined
-          if (name === "NotAllowedError" || name === "SecurityError") {
-            setStatus("denied")
-          } else if (name === "NotFoundError" || name === "OverconstrainedError") {
-            setStatus("unavailable")
-          } else {
-            setStatus("error")
-          }
+          setStatus("unavailable")
+          setStream(null)
+        }
+        const owned = { stream: mediaStream, videoTracks, handleEnded }
+        ownedStreamRef.current = owned
+        for (const track of videoTracks) track.addEventListener("ended", handleEnded)
+
+        // The track can already have ended before listener registration.
+        if (allVideoTracksLive(videoTracks)) {
+          grantedRef.current = true
+          setStatus("granted")
+          setStream(mediaStream)
+        } else {
+          handleEnded()
+        }
+        freeRequestSlot()
+      },
+      (error: unknown) => {
+        if (pendingRequestRef.current !== request || !request.valid) {
           freeRequestSlot()
-        },
-      )
+          return
+        }
+
+        grantedRef.current = false
+        const name = error instanceof DOMException ? error.name : undefined
+        if (name === "NotAllowedError" || name === "SecurityError") {
+          setStatus("denied")
+        } else if (name === "NotFoundError" || name === "OverconstrainedError") {
+          setStatus("unavailable")
+        } else {
+          setStatus("error")
+        }
+        freeRequestSlot()
+      },
+    )
   }, [stopOwnedStream])
 
   const invalidateAndStop = useCallback(() => {

@@ -258,7 +258,11 @@ export default function VibeResultScreen({
               onClick={onScanAgain}
               className="relative flex h-[34px] items-center justify-center gap-[6px] whitespace-nowrap rounded-full px-[12px] text-[14px] font-medium text-[rgba(255,255,255,0.8)] transition-colors duration-200 before:absolute before:inset-x-0 before:-inset-y-[5px] before:content-[''] hover:bg-[rgba(255,255,255,0.06)] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
-              <img src={reloadMobile} alt="" className="size-[18px] shrink-0 object-cover opacity-80" />
+              <img
+                src={reloadMobile}
+                alt=""
+                className="size-[18px] shrink-0 object-cover opacity-80"
+              />
               <span>{t.vibeResult.scanAgainLabel}</span>
             </button>
           </div>

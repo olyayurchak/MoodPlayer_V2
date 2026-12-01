@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { useWaveformAnalyser } from "./useWaveformAnalyser"
 
 vi.mock("react", async (importOriginal) => ({
-  ...await importOriginal<typeof import("react")>(),
+  ...(await importOriginal<typeof import("react")>()),
   useCallback: vi.fn(),
   useEffect: vi.fn(),
   useRef: vi.fn(),
@@ -24,7 +24,9 @@ function mockWebAudio() {
     analyser = { ...node(), frequencyBinCount: 4, getByteFrequencyData: vi.fn() }
     gain = { ...node(), gain: { value: 1, setTargetAtTime: vi.fn() } }
     sources: ReturnType<typeof node>[] = []
-    constructor() { contexts.push(this) }
+    constructor() {
+      contexts.push(this)
+    }
     createAnalyser = vi.fn(() => this.analyser)
     createGain = vi.fn(() => {
       if (failGain) throw new Error("Gain unavailable")
@@ -38,10 +40,17 @@ function mockWebAudio() {
       return source
     })
     resume = vi.fn(async () => {})
-    close = vi.fn(async () => { this.state = "closed" })
+    close = vi.fn(async () => {
+      this.state = "closed"
+    })
   }
   vi.stubGlobal("window", { AudioContext: TestContext })
-  return { contexts, setFailGain: (fail: boolean) => { failGain = fail } }
+  return {
+    contexts,
+    setFailGain: (fail: boolean) => {
+      failGain = fail
+    },
+  }
 }
 
 type Props = Parameters<typeof useWaveformAnalyser>[0]
@@ -49,8 +58,12 @@ type Setup = Parameters<typeof useEffect>[0]
 type Deps = readonly unknown[] | undefined
 
 function dependenciesChanged(previous: Deps, next: Deps) {
-  return !previous || !next || previous.length !== next.length ||
+  return (
+    !previous ||
+    !next ||
+    previous.length !== next.length ||
     next.some((value, index) => !Object.is(value, previous[index]))
+  )
 }
 
 let unmount: (() => void) | undefined
@@ -82,7 +95,11 @@ function mountWaveform(options: Partial<Props> = {}) {
   let element = {} as HTMLAudioElement | null
   let playbackIntended = false
   const props: Props = {
-    getAudioElement: () => element, src: "first.mp3", isPlaying: false, barCount: 2, reducedMotion: false,
+    getAudioElement: () => element,
+    src: "first.mp3",
+    isPlaying: false,
+    barCount: 2,
+    reducedMotion: false,
     hasPlaybackIntent: () => playbackIntended,
     ...options,
   }
@@ -92,7 +109,7 @@ function mountWaveform(options: Partial<Props> = {}) {
     let callbackIndex = 0
     let effectIndex = 0
     const commit: Array<() => void> = []
-    vi.mocked(useRef).mockImplementation((initial) => refs[refIndex++] ??= { current: initial })
+    vi.mocked(useRef).mockImplementation((initial) => (refs[refIndex++] ??= { current: initial }))
     vi.mocked(useCallback).mockImplementation((fn, deps) => {
       const index = callbackIndex++
       const previous = callbacks[index]
@@ -117,14 +134,24 @@ function mountWaveform(options: Partial<Props> = {}) {
   const handle = render()
   unmount = () => effects.forEach(({ dispose }) => dispose?.())
   return {
-    ...webAudio, handle, frames, cancelFrame, addListener, removeListener,
-    setPlaybackIntent(intended: boolean) { playbackIntended = intended },
+    ...webAudio,
+    handle,
+    frames,
+    cancelFrame,
+    addListener,
+    removeListener,
+    setPlaybackIntent(intended: boolean) {
+      playbackIntended = intended
+    },
     setHidden(hidden: boolean) {
       visibility.hidden = hidden
       visibility.dispatchEvent(new Event("visibilitychange"))
     },
     element: () => element,
-    update(next: Partial<Props>) { Object.assign(props, next); render() },
+    update(next: Partial<Props>) {
+      Object.assign(props, next)
+      render()
+    },
     select(src: Props["src"], next: HTMLAudioElement | null = {} as HTMLAudioElement) {
       element = next
       props.src = src
@@ -136,9 +163,13 @@ function mountWaveform(options: Partial<Props> = {}) {
     },
     replayEffects() {
       unmount?.()
-      effects.forEach((entry) => { entry.dispose = entry.setup() })
+      effects.forEach((entry) => {
+        entry.dispose = entry.setup()
+      })
     },
-    dispose() { unmount?.() },
+    dispose() {
+      unmount?.()
+    },
   }
 }
 
@@ -216,8 +247,18 @@ describe("waveform graph ownership", () => {
     let rejectResume!: (error: Error) => void
     let rejectClose!: (error: Error) => void
     old.state = "suspended"
-    old.resume.mockImplementationOnce(() => new Promise((_, reject) => { rejectResume = reject }))
-    old.close.mockImplementationOnce(() => new Promise((_, reject) => { rejectClose = reject }))
+    old.resume.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          rejectResume = reject
+        }),
+    )
+    old.close.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          rejectClose = reject
+        }),
+    )
     waveform.handle.ensureStarted()
 
     waveform.select("second.mp3")
@@ -270,18 +311,21 @@ describe("waveform graph ownership", () => {
 })
 
 describe("waveform context recovery", () => {
-  it.each(["suspended", "interrupted"])("recovers an existing %s graph even under reduced motion", (state) => {
-    const waveform = mountWaveform()
-    waveform.handle.ensureStarted()
-    const [context] = waveform.contexts
-    expect(context.resume).not.toHaveBeenCalled()
-    context.state = state as AudioContextState
-    waveform.update({ reducedMotion: true })
-    waveform.handle.ensureStarted(true)
-    expect(context.resume).toHaveBeenCalledOnce()
-    expect(context.createMediaElementSource).toHaveBeenCalledOnce()
-    expect(waveform.contexts).toHaveLength(1)
-  })
+  it.each(["suspended", "interrupted"])(
+    "recovers an existing %s graph even under reduced motion",
+    (state) => {
+      const waveform = mountWaveform()
+      waveform.handle.ensureStarted()
+      const [context] = waveform.contexts
+      expect(context.resume).not.toHaveBeenCalled()
+      context.state = state as AudioContextState
+      waveform.update({ reducedMotion: true })
+      waveform.handle.ensureStarted(true)
+      expect(context.resume).toHaveBeenCalledOnce()
+      expect(context.createMediaElementSource).toHaveBeenCalledOnce()
+      expect(waveform.contexts).toHaveLength(1)
+    },
+  )
 
   it("skips optional creation under reduced motion and leaves a closed context alone", () => {
     const waveform = mountWaveform({ reducedMotion: true })
@@ -305,7 +349,12 @@ describe("waveform context recovery", () => {
     const [context] = waveform.contexts
     context.state = "suspended"
     let reject!: (reason: Error) => void
-    context.resume.mockImplementationOnce(() => new Promise((_, fail) => { reject = fail }))
+    context.resume.mockImplementationOnce(
+      () =>
+        new Promise((_, fail) => {
+          reject = fail
+        }),
+    )
     waveform.handle.resumeExisting(true)
     waveform.handle.resumeExisting(true)
     waveform.select("next.mp3")
@@ -345,8 +394,18 @@ describe("waveform context recovery", () => {
     let settleBackground!: () => void
     let settleTrusted!: () => void
     context.resume
-      .mockImplementationOnce(() => new Promise((resolve) => { settleBackground = resolve }))
-      .mockImplementationOnce(() => new Promise((resolve) => { settleTrusted = resolve }))
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            settleBackground = resolve
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            settleTrusted = resolve
+          }),
+      )
 
     waveform.setPlaybackIntent(true)
     waveform.setHidden(true)

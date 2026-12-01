@@ -4,7 +4,7 @@ import CameraPermissionVisual from "./CameraPermissionVisual"
 import { preloadVibeResultVideo } from "./vibeResultVideo"
 
 vi.mock("react", async (importOriginal) => ({
-  ...await importOriginal<typeof import("react")>(),
+  ...(await importOriginal<typeof import("react")>()),
   useLayoutEffect: vi.fn(),
   useRef: vi.fn(),
 }))
@@ -51,10 +51,13 @@ function mountPermissionVisual(reducedMotion = false) {
   })
 
   vi.stubGlobal("window", { matchMedia: () => motion })
-  vi.stubGlobal("ResizeObserver", class {
-    observe() {}
-    disconnect() {}
-  })
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
   // Drive the component's layout effect in Node with attached container refs.
   vi.mocked(useRef).mockReturnValue({ current: container })
   vi.mocked(useLayoutEffect).mockImplementation((effect) => {

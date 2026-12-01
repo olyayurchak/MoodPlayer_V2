@@ -43,7 +43,8 @@ const readSnapshot = (fps: number): Snapshot => {
     y = style.transform === "none" ? 0 : new DOMMatrix(style.transform).m42
     anims = glow.getAnimations().map((animation) => {
       const name = animation instanceof CSSAnimation ? animation.animationName : "animation"
-      const time = typeof animation.currentTime === "number" ? Math.round(animation.currentTime) : "—"
+      const time =
+        typeof animation.currentTime === "number" ? Math.round(animation.currentTime) : "—"
       return `${name}: ${animation.playState}${animation.pending ? " (pending)" : ""}, t=${time}ms`
     })
   }
@@ -135,8 +136,14 @@ export default function GlowDebugPanel() {
       ) : (
         <div>…</div>
       )}
-      <label style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 6, cursor: "pointer" }}>
-        <input type="checkbox" checked={boost} onChange={(event) => setBoost(event.target.checked)} />
+      <label
+        style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 6, cursor: "pointer" }}
+      >
+        <input
+          type="checkbox"
+          checked={boost}
+          onChange={(event) => setBoost(event.target.checked)}
+        />
         Посилений рух (±120/72px, 8s)
       </label>
     </div>

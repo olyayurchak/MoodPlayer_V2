@@ -69,7 +69,12 @@ function initialScreen(): Screen {
  * that file.
  */
 export default function App() {
-  const { displayedValue: screen, phase, fadeClassName, navigate } = useFadeTransition<Screen>(initialScreen())
+  const {
+    displayedValue: screen,
+    phase,
+    fadeClassName,
+    navigate,
+  } = useFadeTransition<Screen>(initialScreen())
   // Owned here (not inside `CameraPermissionScreen`) so the permission
   // state survives every "Scan again" round trip through the Vibe Result
   // screen. Passed down as plain props; `CameraPermissionScreen` never
@@ -158,7 +163,13 @@ export default function App() {
 
   const handleScanComplete = useCallback(
     (capturedFrameArg: string | null, mood: MoodId) => {
-      if (screen !== "camera-permission" || scanFailedRef.current || !stream || !isStreamCurrent(stream)) return
+      if (
+        screen !== "camera-permission" ||
+        scanFailedRef.current ||
+        !stream ||
+        !isStreamCurrent(stream)
+      )
+        return
       setCapturedFrame(capturedFrameArg)
       setSuggestedMood(mood)
       navigate("vibe-result")

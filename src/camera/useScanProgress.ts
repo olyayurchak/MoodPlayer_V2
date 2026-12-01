@@ -56,7 +56,11 @@ export type ScanProgress = {
  * `isValidScanning`'s own pause/resume above — a no-face pause must never
  * touch accumulated progress, only a `resetKey` change may zero it.
  */
-export function useScanProgress(isValidScanning: boolean, durationMs: number, resetKey?: unknown): ScanProgress {
+export function useScanProgress(
+  isValidScanning: boolean,
+  durationMs: number,
+  resetKey?: unknown,
+): ScanProgress {
   const [progress, setProgress] = useState(0)
   const [completed, setCompleted] = useState(false)
 

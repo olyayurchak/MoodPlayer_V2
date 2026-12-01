@@ -275,7 +275,10 @@ export default function MoodBubbleCluster() {
     const activationObserver = new MutationObserver(() => {
       if (root.getAttribute("data-intro-activating") === "true") teardown()
     })
-    activationObserver.observe(root, { attributes: true, attributeFilter: ["data-intro-activating"] })
+    activationObserver.observe(root, {
+      attributes: true,
+      attributeFilter: ["data-intro-activating"],
+    })
 
     evaluateEligibility()
     mql.addEventListener("change", evaluateEligibility)
@@ -312,7 +315,12 @@ export default function MoodBubbleCluster() {
         className="absolute top-0 left-1/2 hidden h-frame-h-lg w-frame-w-lg -translate-x-1/2 lg:block"
       >
         {desktopBubbles.map((bubble, index) => (
-          <MoodBubble key={bubble.id} index={index} {...bubble} {...desktopBubbleResponses[index]} />
+          <MoodBubble
+            key={bubble.id}
+            index={index}
+            {...bubble}
+            {...desktopBubbleResponses[index]}
+          />
         ))}
       </div>
     </div>

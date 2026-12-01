@@ -1,4 +1,15 @@
-import { Children, isValidElement, useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from "react"
+import {
+  Children,
+  isValidElement,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactElement,
+  type ReactNode,
+} from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import App from "./App"
 import type { CameraStreamStatus } from "./camera/useCameraStream"
@@ -10,7 +21,7 @@ import { useFadeTransition } from "./hooks/useFadeTransition"
 import CameraPermissionScreen from "./screens/CameraPermissionScreen"
 
 vi.mock("react", async (importOriginal) => ({
-  ...await importOriginal<typeof import("react")>(),
+  ...(await importOriginal<typeof import("react")>()),
   useCallback: vi.fn(),
   useEffect: vi.fn(),
   useLayoutEffect: vi.fn(),
@@ -36,8 +47,12 @@ type ScreenProps = {
 type AppTree = ReactElement<{ children: ReactElement<{ children: ReactElement<ScreenProps> }> }>
 
 function dependenciesChanged(previous: Dependencies, next: Dependencies) {
-  return !previous || !next || previous.length !== next.length ||
+  return (
+    !previous ||
+    !next ||
+    previous.length !== next.length ||
     next.some((value, index) => !Object.is(value, previous[index]))
+  )
 }
 
 let unmountApp: (() => void) | undefined
@@ -82,15 +97,18 @@ function mountApp(renderScanScreen = false) {
   vi.mocked(useState).mockImplementation((initial?: unknown) => {
     const index = stateIndex++
     if (!(index in state)) state[index] = typeof initial === "function" ? initial() : initial
-    return [state[index], (update: unknown) => {
-      const next = typeof update === "function" ? update(state[index]) : update
-      if (!Object.is(state[index], next)) {
-        state[index] = next
-        dirty = true
-      }
-    }]
+    return [
+      state[index],
+      (update: unknown) => {
+        const next = typeof update === "function" ? update(state[index]) : update
+        if (!Object.is(state[index], next)) {
+          state[index] = next
+          dirty = true
+        }
+      },
+    ]
   })
-  vi.mocked(useRef).mockImplementation((initial) => refs[refIndex++] ??= { current: initial })
+  vi.mocked(useRef).mockImplementation((initial) => (refs[refIndex++] ??= { current: initial }))
   vi.mocked(useCallback).mockImplementation((callback, deps) => {
     const index = callbackIndex++
     const previous = callbacks[index]
@@ -107,8 +125,12 @@ function mountApp(renderScanScreen = false) {
       })
     }
   }
-  vi.mocked(useEffect).mockImplementation((effect, deps) => scheduleEffect(effect, deps, pendingEffects))
-  vi.mocked(useLayoutEffect).mockImplementation((effect, deps) => scheduleEffect(effect, deps, pendingLayoutEffects))
+  vi.mocked(useEffect).mockImplementation((effect, deps) =>
+    scheduleEffect(effect, deps, pendingEffects),
+  )
+  vi.mocked(useLayoutEffect).mockImplementation((effect, deps) =>
+    scheduleEffect(effect, deps, pendingLayoutEffects),
+  )
   const navigate = vi.fn()
   const requests: Array<{
     resolve: (stream: MediaStream) => void
@@ -140,7 +162,12 @@ function mountApp(renderScanScreen = false) {
       if (++renders > 10) throw new Error("App did not settle after state updates")
       dirty = false
       stateIndex = refIndex = callbackIndex = effectIndex = 0
-      vi.mocked(useFadeTransition).mockReturnValue({ displayedValue: screen, phase, fadeClassName: "", navigate })
+      vi.mocked(useFadeTransition).mockReturnValue({
+        displayedValue: screen,
+        phase,
+        fadeClassName: "",
+        navigate,
+      })
       const tree = App() as AppTree
       screenProps = tree.props.children.props.children.props
       if (renderScanScreen && screen === "camera-permission") {
@@ -150,7 +177,9 @@ function mountApp(renderScanScreen = false) {
           fadeClassName: "",
           navigate: navigateScan,
         })
-        scanTree = CameraPermissionScreen(screenProps as ComponentProps<typeof CameraPermissionScreen>)
+        scanTree = CameraPermissionScreen(
+          screenProps as ComponentProps<typeof CameraPermissionScreen>,
+        )
       }
       for (const effect of pendingLayoutEffects.splice(0)) effect()
       for (const effect of pendingEffects.splice(0)) effect()
@@ -163,11 +192,21 @@ function mountApp(renderScanScreen = false) {
     getUserMedia,
     navigate,
     flush,
-    get camera() { return screenProps },
-    get visual() { return findProps<ComponentProps<typeof ScanningVisual>>(scanTree, ScanningVisual) },
-    get scanCta() { return findProps<ComponentProps<typeof ScanningCta>>(scanTree, ScanningCta) },
-    get recoveryCta() { return findProps<ComponentProps<typeof CameraPermissionCta>>(scanTree, CameraPermissionCta) },
-    get heading() { return findProps<{ children: string }>(scanTree, "h1")?.children },
+    get camera() {
+      return screenProps
+    },
+    get visual() {
+      return findProps<ComponentProps<typeof ScanningVisual>>(scanTree, ScanningVisual)
+    },
+    get scanCta() {
+      return findProps<ComponentProps<typeof ScanningCta>>(scanTree, ScanningCta)
+    },
+    get recoveryCta() {
+      return findProps<ComponentProps<typeof CameraPermissionCta>>(scanTree, CameraPermissionCta)
+    },
+    get heading() {
+      return findProps<{ children: string }>(scanTree, "h1")?.children
+    },
     tick(now: number, render = true) {
       const callbacks = [...frameCallbacks.values()]
       frameCallbacks.clear()
@@ -192,9 +231,16 @@ function mountApp(renderScanScreen = false) {
     async grant(index: number) {
       const tracks = Array.from({ length: 2 }, () => {
         const track = Object.assign(new EventTarget(), { readyState: "live" })
-        return Object.assign(track, { stop: vi.fn(() => { track.readyState = "ended" }) })
+        return Object.assign(track, {
+          stop: vi.fn(() => {
+            track.readyState = "ended"
+          }),
+        })
       })
-      const stream = { getTracks: () => tracks, getVideoTracks: () => tracks } as unknown as MediaStream
+      const stream = {
+        getTracks: () => tracks,
+        getVideoTracks: () => tracks,
+      } as unknown as MediaStream
       requests[index].resolve(stream)
       await requests[index].promise
       flush()
