@@ -15,6 +15,20 @@ export default defineConfig(({ mode }) => {
   return {
     test: {
       include: ["src/**/*.{test,spec}.{ts,tsx}"],
+      coverage: {
+        provider: "v8",
+        include: ["src/**/*.{ts,tsx}"],
+        exclude: [
+          "src/**/*.{test,spec}.{ts,tsx}",
+          "src/**/*.d.ts",
+          "src/imports/**",
+          "src/**/{__tests__,__mocks__,test-utils}/**",
+          "src/**/{.tmp-*,node_modules,dist,build,coverage}/**",
+        ],
+        excludeAfterRemap: true,
+        reporter: ["text-summary", "text", "html"],
+        reportsDirectory: "coverage",
+      },
     },
     base: process.env.FIGMA_PUBLIC_URL ? `${process.env.FIGMA_PUBLIC_URL}/` : "/",
     build: {
