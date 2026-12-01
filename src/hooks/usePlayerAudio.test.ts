@@ -355,3 +355,53 @@ describe("Player audio native playback state", () => {
     expect(player.audio().hasPlaybackIntent()).toBe(false)
   })
 })
+
+describe("Playback completion ownership", () => {
+  function finish(element: TestAudio) {
+    element.paused = true
+    element.ended = true
+    element.dispatchEvent(new Event("ended"))
+  }
+
+  it("publishes one consumable completion for duplicate ended notifications", () => {
+    const player = mount()
+    finish(player.element())
+    const { completion, consumeCompletion } = player.audio()
+    if (completion === null) throw new Error("Expected a completion")
+    expect(consumeCompletion(completion)).toBe(true)
+    finish(player.element())
+    expect(player.audio().completion).toBe(completion)
+    expect(consumeCompletion(completion)).toBe(false)
+  })
+
+  it.each(["selection", "replacement", "unmount"])("revokes accepted completion on %s", (action) => {
+    const player = mount()
+    const oldElement = player.element()
+    finish(oldElement)
+    const { completion, consumeCompletion, invalidateCompletion } = player.audio()
+    if (completion === null) throw new Error("Expected a completion")
+    if (action === "selection") invalidateCompletion()
+    if (action === "replacement") player.select("next.mp3")
+    if (action === "unmount") player.unmount()
+    expect(consumeCompletion(completion)).toBe(false)
+    finish(oldElement)
+    expect(consumeCompletion(completion)).toBe(false)
+    expect(player.audio().completion).toBe(completion)
+  })
+
+  it("accepts a fresh completion after replaying the same element", () => {
+    const player = mount()
+    const element = player.element()
+    finish(element)
+    const first = player.audio().completion
+    player.audio().play()
+    element.ended = false
+    element.started(0)
+    finish(element)
+    const { completion, consumeCompletion } = player.audio()
+    expect(player.element()).toBe(element)
+    expect(completion).not.toBe(first)
+    if (completion === null) throw new Error("Expected a completion")
+    expect(consumeCompletion(completion)).toBe(true)
+  })
+})

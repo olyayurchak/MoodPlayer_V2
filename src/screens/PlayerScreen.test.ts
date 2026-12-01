@@ -1,0 +1,230 @@
+import { Children, isValidElement, useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from "react"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import PlayerScreen from "./PlayerScreen"
+import ChooseVibeCard from "../components/player/ChooseVibeCard"
+import PlayerControls from "../components/player/PlayerControls"
+import UpNextPanel from "../components/player/UpNextPanel"
+import { playlistForMood } from "../data/playerTrack"
+import type { MoodId } from "../data/moods"
+
+vi.mock("react", async (importOriginal) => ({
+  ...await importOriginal<typeof import("react")>(),
+  useCallback: vi.fn(),
+  useEffect: vi.fn(),
+  useLayoutEffect: vi.fn(),
+  useRef: vi.fn(),
+  useState: vi.fn(),
+}))
+vi.mock("../hooks/useWaveformAnalyser", () => ({
+  useWaveformAnalyser: () => ({ ensureStarted() {}, resumeExisting() {} }),
+}))
+vi.mock("../gestures/useGestureControls", () => ({
+  GESTURE_FAILURE_STATUSES: [],
+  useGestureControls: () => ({ status: "idle" }),
+}))
+
+type Effect = Parameters<typeof useEffect>[0]
+type Dependencies = Parameters<typeof useEffect>[1]
+
+function dependenciesChanged(previous: Dependencies, next: Dependencies) {
+  return !previous || !next || previous.length !== next.length ||
+    next.some((value, index) => !Object.is(value, previous[index]))
+}
+
+let unmountPlayer: (() => void) | undefined
+
+afterEach(() => {
+  unmountPlayer?.()
+  unmountPlayer = undefined
+  vi.resetAllMocks()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+function findProps<P>(tree: ReactNode, type: ReactElement<P>["type"]): P | undefined {
+  if (!isValidElement<{ children?: ReactNode }>(tree)) return undefined
+  if (tree.type === type) return tree.props as P
+  for (const child of Children.toArray(tree.props.children)) {
+    const props = findProps<P>(child, type)
+    if (props) return props
+  }
+}
+
+class TestAudio extends EventTarget {
+  static latest: TestAudio
+  paused = true
+  ended = false
+  currentTime = 0
+  volume = 1
+
+  constructor(public src = "") {
+    super()
+    if (src) TestAudio.latest = this
+  }
+
+  play() {
+    this.paused = false
+    this.ended = false
+    this.dispatchEvent(new Event("play"))
+    return Promise.resolve()
+  }
+
+  pause() { this.paused = true }
+
+  finish() {
+    this.paused = true
+    this.ended = true
+    this.dispatchEvent(new Event("ended"))
+  }
+}
+
+// Run the real screen and audio hook together, batching user and media
+// updates before rendering and flushing layout and passive effects.
+function mountPlayer() {
+  const state: unknown[] = []
+  const refs: Array<{ current: unknown }> = []
+  const callbacks: Array<{ callback: Function; deps: Dependencies }> = []
+  const effects: Array<{ deps: Dependencies; cleanup?: ReturnType<Effect> }> = []
+  const pendingEffects: Array<() => void> = []
+  const pendingLayoutEffects: Array<() => void> = []
+  let stateIndex = 0
+  let refIndex = 0
+  let callbackIndex = 0
+  let effectIndex = 0
+  let dirty = true
+  let tree: ReactNode
+  let mood: MoodId = "happy"
+
+  vi.mocked(useState).mockImplementation((initial?: unknown) => {
+    const index = stateIndex++
+    if (!(index in state)) state[index] = typeof initial === "function" ? initial() : initial
+    return [state[index], (update: unknown) => {
+      const next = typeof update === "function" ? update(state[index]) : update
+      if (!Object.is(state[index], next)) {
+        state[index] = next
+        dirty = true
+      }
+    }]
+  })
+  vi.mocked(useRef).mockImplementation((initial) => refs[refIndex++] ??= { current: initial })
+  vi.mocked(useCallback).mockImplementation((callback, deps) => {
+    const index = callbackIndex++
+    const previous = callbacks[index]
+    if (!previous || dependenciesChanged(previous.deps, deps)) callbacks[index] = { callback, deps }
+    return callbacks[index].callback
+  })
+  function scheduleEffect(effect: Effect, deps: Dependencies, queue: Array<() => void>) {
+    const index = effectIndex++
+    const previous = effects[index]
+    if (!previous || dependenciesChanged(previous.deps, deps)) {
+      queue.push(() => {
+        previous?.cleanup?.()
+        effects[index] = { deps, cleanup: effect() }
+      })
+    }
+  }
+  vi.mocked(useEffect).mockImplementation((effect, deps) => scheduleEffect(effect, deps, pendingEffects))
+  vi.mocked(useLayoutEffect).mockImplementation((effect, deps) => scheduleEffect(effect, deps, pendingLayoutEffects))
+  vi.stubGlobal("Audio", TestAudio)
+  vi.stubGlobal("window", { matchMedia: () => new EventTarget() })
+  unmountPlayer = () => effects.forEach(({ cleanup }) => cleanup?.())
+
+  function flush() {
+    for (let renders = 0; dirty; renders++) {
+      if (renders === 15) throw new Error("Player did not settle")
+      dirty = false
+      stateIndex = refIndex = callbackIndex = effectIndex = 0
+      tree = PlayerScreen({ mood, onLogoClick() {} })
+      if (dirty) {
+        pendingLayoutEffects.length = pendingEffects.length = 0
+        continue
+      }
+      for (const effect of pendingLayoutEffects.splice(0)) effect()
+      for (const effect of pendingEffects.splice(0)) effect()
+    }
+  }
+
+  flush()
+  return {
+    flush,
+    setMood(next: MoodId) { mood = next; dirty = true },
+    get queue() { return findProps<ComponentProps<typeof UpNextPanel>>(tree, UpNextPanel)! },
+    get controls() { return findProps<ComponentProps<typeof PlayerControls>>(tree, PlayerControls)! },
+    get vibe() { return findProps<ComponentProps<typeof ChooseVibeCard>>(tree, ChooseVibeCard)! },
+    get media() { return TestAudio.latest },
+    finish() { TestAudio.latest.finish(); flush() },
+  }
+}
+
+const happy = playlistForMood("happy")
+
+describe("Player completion transitions", () => {
+  it("advances once despite duplicate ended events and routine time updates", () => {
+    const player = mountPlayer()
+    player.media.finish()
+    player.media.finish()
+    player.flush()
+    expect(player.queue.currentTrackId).toBe(happy[1].id)
+    player.media.currentTime = 1
+    player.media.dispatchEvent(new Event("timeupdate"))
+    player.flush()
+    expect(player.queue.currentTrackId).toBe(happy[1].id)
+  })
+
+  it.each([0, 3])("preserves explicit queue selection at index %i during completion", (index) => {
+    const player = mountPlayer()
+    player.media.finish()
+    player.queue.onSelectTrack?.(happy[index].id)
+    player.flush()
+    expect(player.queue.currentTrackId).toBe(happy[index].id)
+  })
+
+  it.each(["control", "prop"])("does not advance a replacement mood selected by %s", (action) => {
+    const player = mountPlayer()
+    player.media.finish()
+    if (action === "control") player.vibe.onSelect("chill")
+    else player.setMood("chill")
+    player.flush()
+    expect(player.queue.currentTrackId).toBe(playlistForMood("chill")[0].id)
+  })
+
+  it.each(["onNext", "onPrevious"] as const)("gives %s priority over a pending completion", (action) => {
+    const player = mountPlayer()
+    player.queue.onSelectTrack?.(happy[1].id)
+    player.flush()
+    player.media.finish()
+    player.controls[action]?.()
+    player.flush()
+    expect(player.queue.currentTrackId).toBe(happy[action === "onNext" ? 2 : 0].id)
+  })
+
+  it.each([false, true])("preserves final-track handling with Repeat = %s", (repeat) => {
+    const player = mountPlayer()
+    if (repeat) player.controls.onToggleRepeat?.()
+    player.queue.onSelectTrack?.(happy.at(-1)!.id)
+    player.flush()
+    player.finish()
+    expect(player.queue.currentTrackId).toBe((repeat ? happy[0] : happy.at(-1)!).id)
+    expect(player.media.paused).toBe(!repeat)
+  })
+
+  it("advances a shuffled cycle, refills with Repeat, and preserves Previous history", () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.5)
+    const player = mountPlayer()
+    player.controls.onToggleShuffle?.()
+    player.controls.onToggleRepeat?.()
+    player.flush()
+    const visited = new Set([player.queue.currentTrackId])
+    for (let index = 1; index < happy.length; index++) {
+      player.finish()
+      expect(visited.has(player.queue.currentTrackId)).toBe(false)
+      visited.add(player.queue.currentTrackId)
+    }
+    const last = player.queue.currentTrackId
+    player.finish()
+    expect(player.queue.currentTrackId).not.toBe(last)
+    player.controls.onPrevious?.()
+    player.flush()
+    expect(player.queue.currentTrackId).toBe(last)
+  })
+})

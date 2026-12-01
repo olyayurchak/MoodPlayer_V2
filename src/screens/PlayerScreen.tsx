@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useState } from "react"
 import { GESTURE_FAILURE_STATUSES, useGestureControls } from "../gestures/useGestureControls"
 import type { GestureAction } from "../gestures/gestureConfig"
 import AppBackground from "../components/AppBackground"
@@ -228,6 +228,14 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
   // see that hook's own `wasPlayingRef` for how it resumes playback
   // across that recreation when the previous track was playing.
   const audio = usePlayerAudio(currentTrack.audioSrc)
+  const { completion, consumeCompletion, invalidateCompletion, resumeOnNextTrack } = audio
+  // Prop-driven mood changes also revoke completion ownership before passive effects.
+  useLayoutEffect(() => invalidateCompletion(), [mood, activeMood, invalidateCompletion])
+
+  const handleMoodSelect = (nextMood: MoodId) => {
+    if (nextMood !== activeMood) invalidateCompletion()
+    setActiveMood(nextMood)
+  }
   const [elementVolumeWorks] = useState(canSetMediaElementVolume)
   const isPlaying = audio.status === "playing"
   const showPause = isPlaying || audio.status === "pending" || audio.status === "buffering"
@@ -325,7 +333,7 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
   // playback to continue regardless of the real element's own paused
   // state); the Next *button* always passes `false`, preserving this
   // screen's existing "Next while paused stays paused" behavior exactly.
-  const advanceShuffled = (forceResume: boolean) => {
+  const advanceShuffled = useCallback((forceResume: boolean) => {
     let queue = shuffleQueue
     if (queue.length === 0) {
       // This shuffled cycle just ran out. With Repeat off, that's this
@@ -340,9 +348,9 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
     const [nextIndex, ...rest] = queue
     setShuffleHistory((history) => [...history, currentTrackIndex])
     setShuffleQueue(rest)
-    if (forceResume) audio.resumeOnNextTrack()
+    if (forceResume) resumeOnNextTrack()
     setCurrentTrackIndex(nextIndex)
-  }
+  }, [shuffleQueue, isRepeatOn, tracks.length, currentTrackIndex, resumeOnNextTrack])
 
   // Next: shuffled order while Shuffle is on (`advanceShuffled`, above);
   // otherwise normal order, which stops at the last track — only Repeat
@@ -352,6 +360,7 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
   // *previous* track was actually playing, and stays paused otherwise —
   // this handler only ever needs to move the index.
   const handleNext = () => {
+    invalidateCompletion()
     if (isShuffleOn) {
       advanceShuffled(false)
       return
@@ -379,6 +388,7 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
   // (or stay paused) without ever pausing/reloading the element that
   // logic would otherwise trigger.
   const handlePrevious = () => {
+    invalidateCompletion()
     if (audio.currentTime > PREVIOUS_RESTART_THRESHOLD_SECONDS) {
       audio.seekTo(0)
       return
@@ -450,34 +460,9 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
   }
   const handleToggleRepeat = () => setIsRepeatOn((on) => !on)
 
-  // The real `<audio>` element's own `"ended"` event, surfaced here as
-  // `audio.status === "ended"` — this is genuinely new: before Shuffle/
-  // Repeat, nothing in this screen ever reacted to a track actually
-  // finishing (the hook only recorded the state; Next/Previous were the
-  // only things that ever moved `currentTrackIndex`). Repeat's "continue
-  // from the start"/"start another shuffled cycle" behavior has nothing
-  // to hook into without this, so it's added here rather than inside
-  // `usePlayerAudio` itself, reusing this same screen's own navigation
-  // logic (`advanceShuffled`/the normal-order branch below) instead of a
-  // second, separate implementation.
-  //
-  // `handledEndedRef` guards against acting on the same "ended" occurrence
-  // more than once: advancing here changes `currentTrackIndex`/
-  // `shuffleQueue`, both of which this effect also depends on — so React
-  // re-evaluates this effect on the very next render *before*
-  // `usePlayerAudio`'s own `[src]` effect has had a chance to move
-  // `status` away from `"ended"` (that only happens once the new
-  // `Audio(src)` element is actually constructed, a render later). Without
-  // this guard that intermediate re-run would see `status` still
-  // `"ended"` and advance a *second* time off the same event.
-  const handledEndedRef = useRef(false)
+  // A completion can be revoked by a newer selection before this effect runs.
   useEffect(() => {
-    if (audio.status !== "ended") {
-      handledEndedRef.current = false
-      return
-    }
-    if (handledEndedRef.current) return
-    handledEndedRef.current = true
+    if (completion === null || !consumeCompletion(completion)) return
 
     if (isShuffleOn) {
       advanceShuffled(true)
@@ -485,15 +470,15 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
     }
     if (isLastTrack) {
       if (isRepeatOn) {
-        audio.resumeOnNextTrack()
+        resumeOnNextTrack()
         setCurrentTrackIndex(0)
       }
       // Repeat off: retain the existing end-of-playlist behavior — stop.
       return
     }
-    audio.resumeOnNextTrack()
+    resumeOnNextTrack()
     setCurrentTrackIndex((index) => index + 1)
-  }, [audio.status, audio.resumeOnNextTrack, isShuffleOn, isRepeatOn, isLastTrack, currentTrackIndex, shuffleQueue])
+  }, [completion, consumeCompletion, isShuffleOn, advanceShuffled, isLastTrack, isRepeatOn, resumeOnNextTrack])
 
   // The one track-selection handler for both Up Next lists (Desktop
   // `UpNextPanel` and Mobile `MobileUpNextSheet`, via `onSelectTrack`) —
@@ -502,6 +487,9 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
   // Next/Previous already drive — selecting a track is nothing more than
   // moving that same index directly instead of by ±1.
   const selectTrack = (trackId: string) => {
+    const index = tracks.findIndex((track) => track.id === trackId)
+    if (index === -1) return
+    invalidateCompletion()
     // Picking a row is a deliberate "play this song" action, so it always
     // plays (Next/Previous instead keep whatever play/pause state was
     // already there). `ensureStarted` runs inside this same click, like
@@ -513,8 +501,6 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
       if (!audio.hasPlaybackIntent()) audio.play()
       return
     }
-    const index = tracks.findIndex((track) => track.id === trackId)
-    if (index === -1) return
     // While Shuffle is on, record where playback actually came from
     // (matching every other navigation path — Next, Previous, and the
     // auto-advance-on-`ended` effect above — per this feature's own
@@ -642,7 +628,7 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
 
           <MobilePlayerTriggers
             activeMood={activeMood}
-            onMoodSelect={setActiveMood}
+            onMoodSelect={handleMoodSelect}
             gesturesOn={gesturesOn}
             onGesturesChange={setGesturesOn}
             palette={liquid}
@@ -755,7 +741,7 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
             {/* C. Utility rail — Figma `549:1330`: Choose Vibe (108×172) and
                 Gesture Control (fills the rest), 12px apart. */}
             <div className="flex h-[715px] w-[108px] shrink-0 flex-col gap-[12px]">
-              <ChooseVibeCard activeMood={activeMood} onSelect={setActiveMood} accent={accent} />
+              <ChooseVibeCard activeMood={activeMood} onSelect={handleMoodSelect} accent={accent} />
               <div className="min-h-0 w-full flex-1">
                 <GestureControlsPanel variant="rail" palette={liquid} enabled={gesturesOn} onEnabledChange={setGesturesOn} />
               </div>

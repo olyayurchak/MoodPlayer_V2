@@ -9,6 +9,9 @@ export type PlayerAudioStatus = "idle" | "loading" | "ready" | "pending" | "play
 
 export type UsePlayerAudioResult = {
   status: PlayerAudioStatus
+  completion: symbol | null
+  consumeCompletion: (completion: symbol) => boolean
+  invalidateCompletion: () => void
   /** Seconds, `0` until at least one `timeupdate`/seek has landed. */
   currentTime: number
   /** Seconds, `0` until the browser reports real `loadedmetadata` —
@@ -134,6 +137,17 @@ export function canSetMediaElementVolume(): boolean {
  */
 export function usePlayerAudio(src: string | undefined): UsePlayerAudioResult {
   const audioRef = useRef<HTMLAudioElement | null>(null)
+  // Only the pending token may be consumed, even if React still renders an older token.
+  const pendingCompletionRef = useRef<symbol | null>(null)
+  const [completion, setCompletion] = useState<symbol | null>(null)
+  const invalidateCompletion = useCallback(() => {
+    pendingCompletionRef.current = null
+  }, [])
+  const consumeCompletion = useCallback((candidate: symbol) => {
+    if (pendingCompletionRef.current !== candidate) return false
+    pendingCompletionRef.current = null
+    return true
+  }, [])
   const playAttemptRef = useRef<symbol | null>(null)
   const sourceFailedRef = useRef(false)
   const [status, setStatus] = useState<PlayerAudioStatus>(src ? "loading" : "error")
@@ -173,6 +187,7 @@ export function usePlayerAudio(src: string | undefined): UsePlayerAudioResult {
   const startPlayback = useCallback((audio: HTMLAudioElement) => {
     if (sourceFailedRef.current) return
 
+    pendingCompletionRef.current = null
     const attempt = Symbol()
     playAttemptRef.current = attempt
     // Invoke play in the calling stack so trusted input can authorize it.
@@ -225,8 +240,11 @@ export function usePlayerAudio(src: string | undefined): UsePlayerAudioResult {
     const ownsAudio = () => audioRef.current === audio
     const canPlay = () => ownsAudio() && !sourceFailedRef.current && !audio.paused && !audio.ended
     const hasFutureData = () => audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA
+    let reportedEnd = false
     const handlePlay = () => {
       if (!canPlay()) return
+      reportedEnd = false
+      pendingCompletionRef.current = null
       setStatus("pending")
     }
     const handlePlaying = () => {
@@ -244,13 +262,18 @@ export function usePlayerAudio(src: string | undefined): UsePlayerAudioResult {
       setStatus((current) => (current === "ended" ? current : "paused"))
     }
     const handleEnded = () => {
-      if (!ownsAudio() || !audio.ended || sourceFailedRef.current) return
+      if (!ownsAudio() || !audio.ended || sourceFailedRef.current || reportedEnd) return
+      reportedEnd = true
+      const accepted = Symbol()
+      pendingCompletionRef.current = accepted
+      setCompletion(accepted)
       playAttemptRef.current = null
       setStatus("ended")
     }
     const handleError = () => {
       if (!ownsAudio()) return
       playAttemptRef.current = null
+      pendingCompletionRef.current = null
       sourceFailedRef.current = true
       setStatus("error")
     }
@@ -284,6 +307,7 @@ export function usePlayerAudio(src: string | undefined): UsePlayerAudioResult {
       // reads as "was not playing" here, with no special-casing needed.
       wasPlayingRef.current = canPlay()
       playAttemptRef.current = null
+      pendingCompletionRef.current = null
       audioRef.current = null
       audio.pause()
       audio.removeEventListener("loadedmetadata", handleLoadedMetadata)
@@ -360,6 +384,9 @@ export function usePlayerAudio(src: string | undefined): UsePlayerAudioResult {
 
   return {
     status,
+    completion,
+    consumeCompletion,
+    invalidateCompletion,
     currentTime,
     duration,
     volume,
