@@ -97,7 +97,7 @@ class TestAudio extends EventTarget {
 
 // Run the real screen and audio hook together, batching user and media
 // updates before rendering and flushing layout and passive effects.
-function mountPlayer() {
+function mountPlayer(initialMood: MoodId = "happy") {
   const state: unknown[] = []
   const refs: Array<{ current: unknown }> = []
   const callbacks: Array<{ callback: Function; deps: Dependencies }> = []
@@ -110,7 +110,7 @@ function mountPlayer() {
   let effectIndex = 0
   let dirty = true
   let tree: ReactNode
-  let mood: MoodId = "happy"
+  let mood: MoodId = initialMood
 
   vi.mocked(useState).mockImplementation((initial?: unknown) => {
     const index = stateIndex++
@@ -195,6 +195,16 @@ function mountPlayer() {
 }
 
 const happy = playlistForMood("happy")
+
+it.each(["happy", "melancholic", "chill"] as const)(
+  "loads the %s playlist and starts at its first track on initial handoff",
+  (mood) => {
+    const player = mountPlayer(mood)
+    const tracks = playlistForMood(mood)
+    expect(player.queue.tracks).toEqual(tracks)
+    expect(player.queue.currentTrackId).toBe(tracks[0].id)
+  },
+)
 
 describe("Player completion transitions", () => {
   it("advances once despite duplicate ended events and routine time updates", () => {

@@ -145,22 +145,14 @@ export default forwardRef<ScanningVisualHandle, ScanningVisualProps>(function Sc
         const ctx = canvas.getContext("2d")
         if (!ctx) return null
 
-        // Mirror horizontally — the video's own pixels are the raw,
-        // unmirrored camera frame (see the mirroring doc comment above);
-        // the user has only ever seen the mirrored version live, so the
-        // captured still should match that, not the raw feed.
-        ctx.translate(canvas.width, 0)
-        ctx.scale(-1, 1)
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
-
         try {
+          // Match the mirrored live preview using the raw camera pixels.
+          ctx.translate(canvas.width, 0)
+          ctx.scale(-1, 1)
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
           return canvas.toDataURL("image/jpeg", 0.85)
         } catch {
-          // A tainted canvas (e.g. a browser that refuses `toDataURL` for
-          // a `getUserMedia` stream under some security policy) is the
-          // only realistic failure mode here — fall back to "no frame"
-          // rather than throwing, matching this component's existing
-          // never-throw posture for camera/detection failures.
+          // Continue to the result without a still if drawing or export fails.
           return null
         }
       },

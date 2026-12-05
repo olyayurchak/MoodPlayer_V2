@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react"
+import { useEffect, useImperativeHandle, useRef, useState, type RefObject } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { useFaceLandmarker } from "../camera/useFaceLandmarker"
 import ScanningVisual from "./ScanningVisual"
@@ -31,7 +31,76 @@ const mountedCleanups = new Set<() => void>()
 
 afterEach(() => {
   for (const cleanup of mountedCleanups) cleanup()
+  vi.unstubAllGlobals()
   vi.clearAllMocks()
+})
+
+function mountCapture(width = 640, height = 480) {
+  const video = Object.assign(fakeVideo(), { videoWidth: width, videoHeight: height })
+  const context = { translate: vi.fn(), scale: vi.fn(), drawImage: vi.fn() }
+  const canvas = {
+    width: 0,
+    height: 0,
+    getContext: vi.fn((): typeof context | null => context),
+    toDataURL: vi.fn(() => "data:image/jpeg;base64,c3ludGhldGlj"),
+  }
+  const createElement = vi.fn(() => canvas)
+  vi.stubGlobal("document", { createElement })
+  renderPreview(null, video, { current: null })
+  const handle = vi.mocked(useImperativeHandle).mock.lastCall?.[1]()
+  if (!handle || typeof handle !== "object" || !("captureFrame" in handle))
+    throw new Error("ScanningVisual did not expose a capture handle")
+  if (typeof handle.captureFrame !== "function") throw new Error("Capture handle is not callable")
+  return { captureFrame: handle.captureFrame, canvas, context, createElement, video }
+}
+
+describe("scan frame capture", () => {
+  it("mirrors the detection frame at its native size before exporting JPEG", () => {
+    const { captureFrame, canvas, context, createElement, video } = mountCapture()
+    expect(captureFrame()).toBe("data:image/jpeg;base64,c3ludGhldGlj")
+    expect(createElement).toHaveBeenCalledExactlyOnceWith("canvas")
+    expect(canvas).toMatchObject({ width: 640, height: 480 })
+    expect(context.translate).toHaveBeenCalledExactlyOnceWith(640, 0)
+    expect(context.scale).toHaveBeenCalledExactlyOnceWith(-1, 1)
+    expect(context.translate).toHaveBeenCalledBefore(context.scale)
+    expect(context.scale).toHaveBeenCalledBefore(context.drawImage)
+    expect(context.drawImage).toHaveBeenCalledExactlyOnceWith(video, 0, 0, 640, 480)
+    expect(context.drawImage).toHaveBeenCalledBefore(canvas.toDataURL)
+    expect(canvas.toDataURL).toHaveBeenCalledExactlyOnceWith("image/jpeg", 0.85)
+  })
+
+  it.each([
+    [0, 480],
+    [640, 0],
+  ])("skips capture at %s × %s", (width, height) => {
+    const { captureFrame, createElement } = mountCapture(width, height)
+    expect(captureFrame()).toBeNull()
+    expect(createElement).not.toHaveBeenCalled()
+  })
+
+  it("falls back when no 2D context is available", () => {
+    const { captureFrame, canvas } = mountCapture()
+    canvas.getContext.mockReturnValue(null)
+    expect(captureFrame()).toBeNull()
+    expect(canvas.toDataURL).not.toHaveBeenCalled()
+  })
+
+  it("falls back when JPEG export throws", () => {
+    const { captureFrame, canvas } = mountCapture()
+    canvas.toDataURL.mockImplementation(() => {
+      throw new DOMException("Canvas export blocked", "SecurityError")
+    })
+    expect(captureFrame()).toBeNull()
+  })
+
+  it("falls back when the detection frame cannot be drawn", () => {
+    const { captureFrame, canvas, context } = mountCapture()
+    context.drawImage.mockImplementation(() => {
+      throw new DOMException("Video frame unavailable", "InvalidStateError")
+    })
+    expect(captureFrame()).toBeNull()
+    expect(canvas.toDataURL).not.toHaveBeenCalled()
+  })
 })
 
 function renderPreview(

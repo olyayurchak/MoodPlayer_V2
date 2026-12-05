@@ -170,9 +170,9 @@ export default function App() {
         !isStreamCurrent(stream)
       )
         return
+      if (!navigate("vibe-result")) return
       setCapturedFrame(capturedFrameArg)
       setSuggestedMood(mood)
-      navigate("vibe-result")
     },
     [screen, stream, isStreamCurrent, navigate],
   )

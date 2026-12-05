@@ -19,6 +19,8 @@ import ScanningVisual from "./components/ScanningVisual"
 import { copy } from "./content/copy"
 import { useFadeTransition } from "./hooks/useFadeTransition"
 import CameraPermissionScreen from "./screens/CameraPermissionScreen"
+import PlayerScreen from "./screens/PlayerScreen"
+import VibeResultScreen from "./screens/VibeResultScreen"
 
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react")>()),
@@ -131,7 +133,7 @@ function mountApp(renderScanScreen = false) {
   vi.mocked(useLayoutEffect).mockImplementation((effect, deps) =>
     scheduleEffect(effect, deps, pendingLayoutEffects),
   )
-  const navigate = vi.fn()
+  const navigate = vi.fn(() => true)
   const requests: Array<{
     resolve: (stream: MediaStream) => void
     reject: (error: DOMException) => void
@@ -195,6 +197,15 @@ function mountApp(renderScanScreen = false) {
     get camera() {
       return screenProps
     },
+    get completeScan() {
+      return (screenProps as ComponentProps<typeof CameraPermissionScreen>).onScanComplete!
+    },
+    get result() {
+      return screenProps as ComponentProps<typeof VibeResultScreen>
+    },
+    get player() {
+      return screenProps as ComponentProps<typeof PlayerScreen>
+    },
     get visual() {
       return findProps<ComponentProps<typeof ScanningVisual>>(scanTree, ScanningVisual)
     },
@@ -217,7 +228,7 @@ function mountApp(renderScanScreen = false) {
       screenProps.requestAccess!()
       flush()
     },
-    display(next: "intro" | "camera-permission" | "vibe-result") {
+    display(next: "intro" | "camera-permission" | "vibe-result" | "player") {
       screen = next
       phase = "none"
       dirty = true
@@ -328,6 +339,66 @@ async function startScan() {
   expect(app.visual?.stream).toBe(initial.stream)
   return { app, initial }
 }
+
+describe("scan result handoff", () => {
+  it("hands off the analyzed mood without a frame and opens Player with the confirmed override", async () => {
+    const { app } = await startScan()
+    app.visual?.onValidScanChange?.(true)
+    app.flush()
+    app.visual?.onBlendshapesChange?.({ mouthFrownLeft: 0.007 })
+    app.tick(0)
+    app.tick(4500)
+    expect(app.navigate).toHaveBeenCalledExactlyOnceWith("vibe-result")
+    app.display("vibe-result")
+    expect(app.result).toMatchObject({ suggestedMood: "melancholic", capturedFrame: null })
+
+    app.result.onStartPlaylist?.("happy")
+    expect(app.navigate).toHaveBeenLastCalledWith("player")
+    app.display("player")
+    expect(app.player.mood).toBe("happy")
+  })
+
+  it("keeps the accepted scan result when a duplicate completion is rejected during the fade", async () => {
+    const app = mountApp()
+    app.allowCamera()
+    await app.grant(0)
+    // Model the real transition boundary: the first navigation starts the
+    // exit fade and subsequent navigation requests are rejected until it ends.
+    app.navigate.mockReturnValueOnce(true).mockReturnValue(false)
+    const complete = app.completeScan
+    const acceptedFrame = "data:image/jpeg;base64,Zmlyc3Q="
+    complete(acceptedFrame, "happy")
+    app.beginExit()
+    complete(null, "chill")
+    app.display("vibe-result")
+
+    expect(app.result).toMatchObject({ capturedFrame: acceptedFrame, suggestedMood: "happy" })
+  })
+
+  it("keeps the outgoing portrait through rescan fade and accepts only the new stream result", async () => {
+    const app = mountApp()
+    app.allowCamera()
+    await app.grant(0)
+    const obsoleteComplete = app.completeScan
+    const firstFrame = "data:image/jpeg;base64,Zmlyc3Q="
+    obsoleteComplete(firstFrame, "happy")
+    app.display("vibe-result")
+    app.result.onScanAgain?.()
+    expect(app.navigate).toHaveBeenLastCalledWith("camera-permission")
+    app.beginExit()
+    expect(app.result).toMatchObject({ capturedFrame: firstFrame, suggestedMood: "happy" })
+
+    app.display("camera-permission")
+    await app.grant(1)
+    app.navigate.mockClear()
+    obsoleteComplete(firstFrame, "happy")
+    expect(app.navigate).not.toHaveBeenCalled()
+    app.completeScan(null, "melancholic")
+    expect(app.navigate).toHaveBeenCalledExactlyOnceWith("vibe-result")
+    app.display("vibe-result")
+    expect(app.result).toMatchObject({ capturedFrame: null, suggestedMood: "melancholic" })
+  })
+})
 
 describe("terminal face processing failure", () => {
   it("stops the camera on initialization failure and waits for a fresh grant after Try Again", async () => {
