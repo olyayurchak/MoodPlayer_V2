@@ -1,12 +1,21 @@
 import { useEffect, useRef, useState } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import CtaPill from "../components/CtaPill"
+import { preloadVibeResultVideo } from "../components/vibeResultVideo"
 import { useFadeTransition } from "../hooks/useFadeTransition"
 import IntroScreen from "./IntroScreen"
+
+const orb = vi.hoisted(() => ({ load: undefined as (() => Promise<unknown>) | undefined }))
+vi.mock("../intro3/GlassOrbCanvas", () => ({ default: () => null }))
+vi.mock("../components/vibeResultVideo", () => ({ preloadVibeResultVideo: vi.fn() }))
 
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react")>()),
   useCallback: (callback: unknown) => callback,
+  lazy: (load: () => Promise<unknown>) => {
+    orb.load = load
+    return () => null
+  },
   useEffect: vi.fn(),
   useRef: vi.fn(),
   useState: vi.fn(),
@@ -53,7 +62,11 @@ function mountIntro(onCtaClick: () => boolean) {
 beforeEach(() => {
   vi.useFakeTimers()
   vi.stubGlobal("window", { setTimeout, clearTimeout, matchMedia: () => ({ matches: false }) })
-  vi.stubGlobal("requestAnimationFrame", vi.fn())
+  vi.stubGlobal(
+    "requestAnimationFrame",
+    vi.fn(() => 1),
+  )
+  vi.stubGlobal("cancelAnimationFrame", vi.fn())
   vi.mocked(useEffect).mockImplementation(() => {})
 })
 
@@ -117,4 +130,24 @@ describe("Intro CTA navigation", () => {
     next().click()
     expect(next().activating).toBe(true)
   })
+})
+
+it("skips delayed permission-video preload for a disposed Intro", async () => {
+  const pendingOrb = orb.load!()
+  const effects: Array<Parameters<typeof useEffect>[0]> = []
+  vi.mocked(useEffect).mockImplementation((effect) => {
+    effects.push(effect)
+  })
+  const render = mountIntro(() => true)
+  render()
+  const preloadEffect = effects.at(-1)!
+  const dispose = preloadEffect()
+  dispose?.()
+  await pendingOrb
+  expect(preloadVibeResultVideo).not.toHaveBeenCalled()
+
+  const disposeNext = preloadEffect()
+  await pendingOrb
+  expect(preloadVibeResultVideo).toHaveBeenCalledOnce()
+  disposeNext?.()
 })

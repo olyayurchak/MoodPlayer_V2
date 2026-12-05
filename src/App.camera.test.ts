@@ -64,6 +64,7 @@ afterEach(() => {
   unmountApp = undefined
   vi.resetAllMocks()
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 function findProps<P>(tree: ReactNode, type: ReactElement<P>["type"]): P | undefined {
@@ -283,6 +284,25 @@ async function reenterWhileRescanIsPending() {
 }
 
 describe("App scan camera reacquisition", () => {
+  it("cancels the old requesting label timer and gives a retry its own full delay", async () => {
+    vi.useFakeTimers()
+    const app = mountApp(true)
+    app.allowCamera()
+    vi.advanceTimersByTime(500)
+    app.flush()
+    expect(app.recoveryCta?.label).not.toBe(copy.cameraPermission.requestingLabel)
+    await app.deny(0)
+    app.recoveryCta?.onClick?.()
+    app.flush()
+    vi.advanceTimersByTime(200)
+    app.flush()
+    expect(app.recoveryCta?.label).not.toBe(copy.cameraPermission.requestingLabel)
+    vi.advanceTimersByTime(500)
+    app.flush()
+    expect(app.recoveryCta?.label).toBe(copy.cameraPermission.requestingLabel)
+    await app.deny(1)
+    expect(app.recoveryCta?.label).toBe(copy.cameraPermission.tryAgainLabel)
+  })
   it("reacquires once after stopping the obsolete grant, even after repeated re-entry", async () => {
     const app = await reenterWhileRescanIsPending()
     app.display("intro")

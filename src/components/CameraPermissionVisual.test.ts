@@ -30,12 +30,19 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function mountPermissionVisual(reducedMotion = false) {
+function mountPermissionVisual(reducedMotion = false, mediaError = false) {
   const attempts: ReturnType<typeof deferredPlayback>[] = []
   const motion = Object.assign(new EventTarget(), { matches: reducedMotion })
-  const container = { prepend: vi.fn(), getClientRects: () => [] }
+  let desktopVisible = false
+  let onResize: () => void = () => {}
+  const disconnect = vi.fn()
+  const mobile = { prepend: vi.fn(), getClientRects: () => [] }
+  const desktop = { prepend: vi.fn(), getClientRects: () => (desktopVisible ? [{}] : []) }
   const video = Object.assign(new EventTarget(), {
     ended: false,
+    error: mediaError ? { code: 2 } : null,
+    parentElement: null as typeof mobile | typeof desktop | null,
+    load: vi.fn(),
     currentTime: 0,
     readyState: 3,
     HAVE_FUTURE_DATA: 3,
@@ -49,17 +56,28 @@ function mountPermissionVisual(reducedMotion = false) {
       return attempt.promise
     }),
   })
+  mobile.prepend.mockImplementation(() => {
+    video.parentElement = mobile
+  })
+  desktop.prepend.mockImplementation(() => {
+    video.parentElement = desktop
+  })
 
   vi.stubGlobal("window", { matchMedia: () => motion })
   vi.stubGlobal(
     "ResizeObserver",
     class {
+      constructor(callback: () => void) {
+        onResize = callback
+      }
       observe() {}
-      disconnect() {}
+      disconnect = disconnect
     },
   )
   // Drive the component's layout effect in Node with attached container refs.
-  vi.mocked(useRef).mockReturnValue({ current: container })
+  vi.mocked(useRef)
+    .mockReturnValueOnce({ current: mobile })
+    .mockReturnValueOnce({ current: desktop })
   vi.mocked(useLayoutEffect).mockImplementation((effect) => {
     cleanup = effect() || undefined
   })
@@ -68,6 +86,13 @@ function mountPermissionVisual(reducedMotion = false) {
 
   return {
     video,
+    mobile,
+    desktop,
+    disconnect,
+    resize(isDesktop: boolean) {
+      desktopVisible = isDesktop
+      onResize()
+    },
     emit: (event: string) => video.dispatchEvent(new Event(event)),
     setReducedMotion(matches: boolean) {
       motion.matches = matches
@@ -87,6 +112,38 @@ function mountPermissionVisual(reducedMotion = false) {
 }
 
 describe("Camera Permission video playback", () => {
+  it("moves the same playing element across breakpoints without resetting playback", async () => {
+    const { video, mobile, desktop, resize, settle, unmount, disconnect } = mountPermissionVisual()
+    await settle(0)
+    video.currentTime = 1.25
+    expect(mobile.prepend).toHaveBeenCalledExactlyOnceWith(video)
+    resize(true)
+    resize(true)
+    expect(desktop.prepend).toHaveBeenCalledExactlyOnceWith(video)
+    resize(false)
+    expect(video.parentElement).toBe(mobile)
+    expect(video.currentTime).toBe(1.25)
+    expect(video.play).toHaveBeenCalledOnce()
+    expect(video.pause).not.toHaveBeenCalled()
+    unmount()
+    expect(disconnect).toHaveBeenCalledOnce()
+    expect(video.remove).toHaveBeenCalledOnce()
+  })
+
+  it("reloads a cached media error and defers playback until loading and motion allow it", () => {
+    const { video, emit, setReducedMotion } = mountPermissionVisual(true, true)
+    expect(video.load).toHaveBeenCalledOnce()
+    video.readyState = 1
+    setReducedMotion(false)
+    expect(video.play).not.toHaveBeenCalled()
+    setReducedMotion(true)
+    video.error = null
+    video.readyState = 3
+    emit("canplay")
+    expect(video.play).not.toHaveBeenCalled()
+    setReducedMotion(false)
+    expect(video.play).toHaveBeenCalledOnce()
+  })
   it("makes one playback request while media events arrive during a pending attempt", async () => {
     const { video, emit, settle } = mountPermissionVisual()
     expect(video.play).toHaveBeenCalledTimes(1)
