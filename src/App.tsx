@@ -198,8 +198,8 @@ export default function App() {
   const handleStartPlaylist = useCallback(
     (mood: MoodId) => {
       if (screen !== "vibe-result") return
+      if (!navigate("player")) return
       setSuggestedMood(mood)
-      navigate("player")
     },
     [screen, navigate],
   )

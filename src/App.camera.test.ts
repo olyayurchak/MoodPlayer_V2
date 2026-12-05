@@ -378,6 +378,38 @@ describe("scan result handoff", () => {
     expect(app.player.mood).toBe("happy")
   })
 
+  it("keeps the scan suggestion when Player navigation is rejected", async () => {
+    const app = mountApp()
+    app.allowCamera()
+    await app.grant(0)
+    app.completeScan(null, "melancholic")
+    app.display("vibe-result")
+    app.navigate.mockReturnValueOnce(false)
+
+    app.result.onStartPlaylist?.("happy")
+    app.flush()
+
+    expect(app.navigate).toHaveBeenLastCalledWith("player")
+    expect(app.result.suggestedMood).toBe("melancholic")
+  })
+
+  it("ignores a duplicate confirmation after accepting the manual override", async () => {
+    const app = mountApp()
+    app.allowCamera()
+    await app.grant(0)
+    app.completeScan(null, "melancholic")
+    app.display("vibe-result")
+    app.navigate.mockReturnValueOnce(true).mockReturnValueOnce(false)
+    const confirm = app.result.onStartPlaylist!
+
+    confirm("happy")
+    app.beginExit()
+    confirm("chill")
+    app.display("player")
+
+    expect(app.player.mood).toBe("happy")
+  })
+
   it("keeps the accepted scan result when a duplicate completion is rejected during the fade", async () => {
     const app = mountApp()
     app.allowCamera()
