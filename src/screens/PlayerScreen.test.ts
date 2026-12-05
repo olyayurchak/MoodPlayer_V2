@@ -67,8 +67,10 @@ function findProps<P>(tree: ReactNode, type: ReactElement<P>["type"]): P | undef
 
 class TestAudio extends EventTarget {
   static latest: TestAudio
+  static HAVE_FUTURE_DATA = 3
   paused = true
   ended = false
+  readyState = TestAudio.HAVE_FUTURE_DATA
   currentTime = 0
   volume = 1
 
@@ -150,6 +152,7 @@ function mountPlayer(initialMood: MoodId = "happy") {
     scheduleEffect(effect, deps, pendingLayoutEffects),
   )
   vi.stubGlobal("Audio", TestAudio)
+  vi.stubGlobal("HTMLMediaElement", TestAudio)
   vi.stubGlobal("window", { matchMedia: () => new EventTarget() })
   unmountPlayer = () => effects.forEach(({ cleanup }) => cleanup?.())
 
@@ -195,6 +198,61 @@ function mountPlayer(initialMood: MoodId = "happy") {
 }
 
 const happy = playlistForMood("happy")
+
+it.each([false, true])(
+  "restarts past three seconds without replacing the audio (active: %s)",
+  (active) => {
+    const player = mountPlayer()
+    player.controls.onNext?.()
+    player.flush()
+    const media = player.media
+    if (active) {
+      player.controls.onTogglePlay()
+      media.dispatchEvent(new Event("playing"))
+    }
+    media.currentTime = 3.01
+    media.dispatchEvent(new Event("timeupdate"))
+    player.flush()
+    player.controls.onPrevious?.()
+    player.flush()
+    expect(player.queue.currentTrackId).toBe(happy[1].id)
+    expect(player.media).toBe(media)
+    expect(media.currentTime).toBe(0)
+    expect(media.paused).toBe(!active)
+
+    media.currentTime = 3
+    media.dispatchEvent(new Event("timeupdate"))
+    player.flush()
+    player.controls.onPrevious?.()
+    player.flush()
+    expect(player.queue.currentTrackId).toBe(happy[0].id)
+    expect(player.media).not.toBe(media)
+    expect(player.media.paused).toBe(!active)
+  },
+)
+
+it("disables Previous with empty shuffle history until the current track can restart", () => {
+  vi.spyOn(Math, "random").mockReturnValue(0.5)
+  const player = mountPlayer()
+  player.controls.onToggleShuffle?.()
+  player.flush()
+  const media = player.media
+  media.currentTime = 3
+  media.dispatchEvent(new Event("timeupdate"))
+  player.flush()
+  expect(player.controls.previousDisabled).toBe(true)
+
+  media.currentTime = 3.01
+  media.dispatchEvent(new Event("timeupdate"))
+  player.flush()
+  expect(player.controls.previousDisabled).toBe(false)
+  player.controls.onPrevious?.()
+  player.flush()
+  expect(player.media).toBe(media)
+  expect(player.queue.currentTrackId).toBe(happy[0].id)
+  expect(media.currentTime).toBe(0)
+  expect(player.controls.previousDisabled).toBe(true)
+})
 
 it.each(["happy", "melancholic", "chill"] as const)(
   "loads the %s playlist and starts at its first track on initial handoff",

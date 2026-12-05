@@ -173,6 +173,59 @@ function mountWaveform(options: Partial<Props> = {}) {
   }
 }
 
+describe("waveform animation lifecycle", () => {
+  function dequeue(frames: Map<number, FrameRequestCallback>) {
+    const next = frames.entries().next().value
+    if (!next) throw new Error("Expected a queued waveform frame")
+    const [id, callback] = next
+    frames.delete(id)
+    return callback
+  }
+
+  it("settles back to exactly idle scales when paused and stops scheduling frames", () => {
+    const waveform = mountWaveform({ isPlaying: true })
+    waveform.handle.ensureStarted()
+    const scales: number[][] = []
+    waveform.handle.subscribe((values) => scales.push(Array.from(values)))
+    dequeue(waveform.frames)(16)
+    expect(scales.at(-1)?.every((value) => value < 1)).toBe(true)
+
+    waveform.update({ isPlaying: false })
+    dequeue(waveform.frames)(32)
+    expect(scales.at(-1)?.every((value) => value < 1)).toBe(true)
+    for (let frame = 3; frame <= 120 && waveform.frames.size; frame++) {
+      dequeue(waveform.frames)(frame * 16)
+    }
+    expect(scales.at(-1)).toEqual([1, 1])
+    expect(waveform.frames.size).toBe(0)
+    expect(waveform.contexts[0].analyser.getByteFrequencyData).toHaveBeenCalledOnce()
+  })
+
+  it("ignores dequeued frames after replacement of the loop and after disposal", () => {
+    const waveform = mountWaveform({ isPlaying: true })
+    waveform.handle.ensureStarted()
+    const listener = vi.fn()
+    waveform.handle.subscribe(listener)
+    const obsolete = dequeue(waveform.frames)
+    waveform.update({ reducedMotion: true })
+    waveform.update({ reducedMotion: false })
+    const replacement = [...waveform.frames.keys()]
+    expect(replacement).toHaveLength(1)
+    listener.mockClear()
+    obsolete(16)
+    expect(listener).not.toHaveBeenCalled()
+    expect([...waveform.frames.keys()]).toEqual(replacement)
+
+    const disposed = dequeue(waveform.frames)
+    waveform.dispose()
+    listener.mockClear()
+    disposed(32)
+    expect(listener).not.toHaveBeenCalled()
+    expect(waveform.frames.size).toBe(0)
+    expect(waveform.contexts[0].analyser.getByteFrequencyData).not.toHaveBeenCalled()
+  })
+})
+
 describe("waveform graph ownership", () => {
   it("initializes lazily and reuses one connected graph on repeated commands", () => {
     const waveform = mountWaveform()

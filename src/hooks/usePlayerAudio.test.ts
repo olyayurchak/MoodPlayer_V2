@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type SetStateAction } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { usePlayerAudio } from "./usePlayerAudio"
+import { formatPlaybackTime, usePlayerAudio } from "./usePlayerAudio"
 
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react")>()),
@@ -34,6 +34,8 @@ class TestAudio extends EventTarget {
   readyState = TestAudio.HAVE_FUTURE_DATA
   error: MediaError | null = null
   volume = 1
+  duration = NaN
+  currentTime = 0
   preload = ""
   attempts: ReturnType<typeof deferredPlay>[] = []
   constructor(public src = "") {
@@ -118,6 +120,56 @@ function mount(initial = "first.mp3") {
     },
   }
 }
+
+describe("Player audio boundaries", () => {
+  it("keeps the duration fallback until finite metadata arrives and resets it on source change", () => {
+    const player = mount()
+    const media = player.element()
+    expect(player.audio().duration).toBe(0)
+    for (const duration of [NaN, Infinity]) {
+      media.duration = duration
+      media.dispatchEvent(new Event("loadedmetadata"))
+      expect(player.audio().duration).toBe(0)
+    }
+    media.duration = 123.4
+    media.dispatchEvent(new Event("loadedmetadata"))
+    expect(player.audio().duration).toBe(123.4)
+    expect(formatPlaybackTime(player.audio().duration)).toBe("2:03")
+    player.select("second.mp3")
+    expect(player.audio().duration).toBe(0)
+  })
+
+  it.each([NaN, Infinity, -1])("formats invalid playback time %s as zero", (seconds) => {
+    expect(formatPlaybackTime(seconds)).toBe("0:00")
+  })
+
+  it("ignores seeks without a source and clamps negative seeks on the existing element", () => {
+    const player = mount("")
+    player.writes.mockClear()
+    player.audio().seekTo(10)
+    expect(player.writes).not.toHaveBeenCalled()
+    player.select("first.mp3")
+    const media = player.element()
+    player.audio().seekTo(12.5)
+    expect(media.currentTime).toBe(12.5)
+    expect(player.audio().currentTime).toBe(12.5)
+    player.audio().seekTo(-5)
+    expect(player.element()).toBe(media)
+    expect(media.currentTime).toBe(0)
+    expect(player.audio().currentTime).toBe(0)
+  })
+
+  it.each([
+    [-0.25, 0],
+    [1.25, 1],
+  ])("clamps volume %s to %s and applies it to the next source", (requested, expected) => {
+    const player = mount()
+    player.audio().setVolume(requested)
+    expect(player.audio().volume).toBe(expected)
+    player.select("second.mp3")
+    expect(player.element().volume).toBe(expected)
+  })
+})
 
 describe("Player audio playback attempts", () => {
   it.each(["NotAllowedError", "AbortError"])(
