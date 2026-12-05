@@ -232,6 +232,7 @@ export function useExpressionSampler(
 
   const getAnalysis = useCallback(() => {
     const samples = samplesRef.current
+    if (samples.length === 0) return analyzeMoodV1({})
     const summary = buildSummary(samples)
     const result = analyzeFromSummary(summary)
     // DEV-only calibration diagnostic: the five signals `analyzeMoodV1`
