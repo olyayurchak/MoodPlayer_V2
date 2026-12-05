@@ -113,17 +113,23 @@ export function useGestureControls({
       }
       stream.getVideoTracks()[0]?.addEventListener("ended", () => fail("unavailable"))
 
-      let recognizer: GestureRecognizerType
       try {
         video = document.createElement("video")
         video.muted = true
         video.playsInline = true
         video.srcObject = stream
         await video.play()
-        recognizerPromiseRef.current ??= createRecognizer()
-        recognizer = await recognizerPromiseRef.current
       } catch {
-        recognizerPromiseRef.current = null
+        return fail("error")
+      }
+      if (cancelled) return
+
+      const initialization = (recognizerPromiseRef.current ??= createRecognizer())
+      let recognizer: GestureRecognizerType
+      try {
+        recognizer = await initialization
+      } catch {
+        if (recognizerPromiseRef.current === initialization) recognizerPromiseRef.current = null
         return fail("error")
       }
       if (cancelled) return
