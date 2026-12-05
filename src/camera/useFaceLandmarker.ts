@@ -85,6 +85,7 @@ type LoadedFaceLandmarker = {
  * (Try Again, a later scan) starts a fresh attempt.
  */
 let sharedLoad: Promise<LoadedFaceLandmarker> | null = null
+const retiredLandmarkers = new WeakSet<FaceLandmarkerType>()
 
 function loadFaceLandmarker(): Promise<LoadedFaceLandmarker> {
   if (sharedLoad) return sharedLoad
@@ -161,6 +162,9 @@ export function preloadFaceLandmarker(): void {
 /** Drops a shared instance that threw during detection, so a retry builds
  *  a new one rather than reusing it. */
 function discardFaceLandmarker(landmarker: FaceLandmarkerType) {
+  if (retiredLandmarkers.has(landmarker)) return
+  // Other mounted consumers may already have frames queued for this instance.
+  retiredLandmarkers.add(landmarker)
   void sharedLoad?.then((loaded) => {
     if (loaded.landmarker !== landmarker) return
     sharedLoad = null
@@ -458,11 +462,21 @@ export function useFaceLandmarker(
         // a detected frame either.
         setTessellationConnectors(FaceLandmarker.FACE_LANDMARKS_TESSELATION)
 
+        const reportInferenceFailure = () => {
+          landmarkerRef.current = null
+          setStatus("error")
+          setLandmarks(null)
+          onBlendshapesRef.current?.(null)
+        }
         const loop = () => {
-          if (cancelled || !landmarkerRef.current || !videoEl) return
+          if (cancelled || landmarkerRef.current !== landmarker || !videoEl) return
+          if (retiredLandmarkers.has(landmarker)) {
+            reportInferenceFailure()
+            return
+          }
           try {
             if (videoEl.readyState >= 2 && videoEl.videoWidth > 0) {
-              const result = landmarkerRef.current.detectForVideo(videoEl, performance.now())
+              const result = landmarker.detectForVideo(videoEl, performance.now())
               const faces = result.faceLandmarks
               if (faces && faces.length > 0) {
                 setLandmarks(faces[0])
@@ -488,10 +502,8 @@ export function useFaceLandmarker(
               }
             }
           } catch {
-            setStatus("error")
-            setLandmarks(null)
-            onBlendshapesRef.current?.(null)
             discardFaceLandmarker(landmarker)
+            reportInferenceFailure()
             return // Stop the loop — a thrown detection error won't self-heal.
           }
           rafRef.current = requestAnimationFrame(loop)

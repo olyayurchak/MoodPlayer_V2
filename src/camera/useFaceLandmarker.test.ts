@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import type { FaceLandmarkerResult } from "@mediapipe/tasks-vision"
 import type { useFaceLandmarker } from "./useFaceLandmarker"
 
 const vision = vi.hoisted(() => ({
@@ -48,8 +49,7 @@ function fakeModel() {
   return { close: vi.fn(), detectForVideo: vi.fn() }
 }
 
-// Let the queued initialization continuations settle. Frame callbacks are never
-// invoked in this suite, and the video cannot supply an inference frame.
+// Let queued initialization and disposal continuations settle.
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve))
 const video = { readyState: 0, videoWidth: 0 } as HTMLVideoElement
 const owners: Array<() => void> = []
@@ -89,8 +89,19 @@ function environment() {
   }
   const createElement = vi.fn(() => canvas)
   let nextFrame = 0
-  const requestFrame = vi.fn(() => ++nextFrame)
-  const cancelFrame = vi.fn()
+  const frames = new Map<number, FrameRequestCallback>()
+  const requestFrame = vi.fn((callback: FrameRequestCallback) => {
+    frames.set(++nextFrame, callback)
+    return nextFrame
+  })
+  const cancelFrame = vi.fn((id: number) => frames.delete(id))
+  function takeFrame() {
+    const next = frames.entries().next().value
+    if (!next) throw new Error("No scheduled frame")
+    const [id, callback] = next
+    frames.delete(id)
+    return callback
+  }
   vi.stubGlobal(
     "Image",
     class extends ControlledImage {
@@ -103,7 +114,7 @@ function environment() {
   vi.stubGlobal("document", { createElement })
   vi.stubGlobal("requestAnimationFrame", requestFrame)
   vi.stubGlobal("cancelAnimationFrame", cancelFrame)
-  return { images, drawImage, canvas, createElement, requestFrame, cancelFrame }
+  return { images, drawImage, canvas, createElement, requestFrame, cancelFrame, frames, takeFrame }
 }
 
 beforeEach(() => {
@@ -303,4 +314,213 @@ describe("FaceLandmarker initialization ownership", () => {
       expect(env.requestFrame).toHaveBeenCalledOnce()
     },
   )
+})
+
+function faceResult(score?: number): FaceLandmarkerResult {
+  return {
+    faceLandmarks: [[{ x: 0.4, y: 0.5, z: -0.1, visibility: 1 }]],
+    faceBlendshapes:
+      score === undefined
+        ? []
+        : [
+            {
+              headIndex: 0,
+              headName: "",
+              categories: [{ categoryName: "jawOpen", displayName: "", index: 0, score }],
+            },
+          ],
+    facialTransformationMatrixes: [],
+  }
+}
+
+async function finishWarmup(env: ReturnType<typeof environment>, imageIndex = 0) {
+  await vi.dynamicImportSettled()
+  expect(env.images[imageIndex]).toBeDefined()
+  env.images[imageIndex].onload?.()
+  await settle()
+}
+
+describe("FaceLandmarker live inference ownership", () => {
+  it("requires ready video and positive width, then processes each usable scheduled frame", async () => {
+    const env = environment()
+    const model = fakeModel()
+    model.detectForVideo.mockReturnValue(faceResult(0.3))
+    vision.createModel.mockResolvedValue(model)
+    const { useFaceLandmarker: render } = await import("./useFaceLandmarker")
+    const frame = { readyState: 1, videoWidth: 640, videoHeight: 480 }
+    const owner = mount(render, true, frame as HTMLVideoElement)
+    await finishWarmup(env)
+    model.detectForVideo.mockClear()
+    owner.writes.mockClear()
+    owner.onBlendshapes.mockClear()
+
+    env.takeFrame()(10)
+    frame.readyState = 2
+    frame.videoWidth = 0
+    env.takeFrame()(20)
+    expect(model.detectForVideo).not.toHaveBeenCalled()
+    expect(owner.writes).not.toHaveBeenCalled()
+    expect(owner.onBlendshapes).not.toHaveBeenCalled()
+
+    frame.videoWidth = 640
+    env.takeFrame()(30)
+    env.takeFrame()(40)
+    expect(model.detectForVideo).toHaveBeenCalledTimes(2)
+    expect(model.detectForVideo).toHaveBeenLastCalledWith(frame, expect.any(Number))
+    expect(owner.writes).toHaveBeenCalledWith("tracking")
+    expect(owner.writes).toHaveBeenCalledWith({ width: 640, height: 480 })
+    expect(env.frames.size).toBe(1)
+  })
+
+  it("publishes current geometry and expressions through missing blendshapes, face loss, and reacquisition", async () => {
+    const env = environment()
+    const model = fakeModel()
+    const first = faceResult(0.3)
+    const missing = faceResult()
+    const reacquired = faceResult(0.8)
+    reacquired.faceLandmarks[0][0].x = 0.6
+    model.detectForVideo
+      .mockReturnValueOnce(undefined)
+      .mockReturnValueOnce(first)
+      .mockReturnValueOnce(missing)
+      .mockReturnValueOnce({ ...missing, faceLandmarks: [] })
+      .mockReturnValueOnce(reacquired)
+    vision.createModel.mockResolvedValue(model)
+    const { useFaceLandmarker: render } = await import("./useFaceLandmarker")
+    const frame = { readyState: 0, videoWidth: 640, videoHeight: 480 }
+    const owner = mount(render, true, frame as HTMLVideoElement)
+    await finishWarmup(env)
+    frame.readyState = 2
+    owner.onBlendshapes.mockClear()
+
+    env.takeFrame()(10)
+    expect(owner.writes).toHaveBeenCalledWith(first.faceLandmarks[0])
+    expect(owner.onBlendshapes).toHaveBeenLastCalledWith({ jawOpen: 0.3 })
+    env.takeFrame()(20)
+    expect(owner.writes).toHaveBeenCalledWith(missing.faceLandmarks[0])
+    expect(owner.onBlendshapes).toHaveBeenLastCalledWith(null)
+    owner.writes.mockClear()
+    env.takeFrame()(30)
+    expect(owner.writes.mock.calls).toEqual([[null], ["no-face"]])
+    expect(owner.onBlendshapes).toHaveBeenLastCalledWith(null)
+    env.takeFrame()(40)
+    expect(owner.writes).toHaveBeenCalledWith(reacquired.faceLandmarks[0])
+    expect(owner.writes).toHaveBeenLastCalledWith("tracking")
+    expect(owner.onBlendshapes).toHaveBeenLastCalledWith({ jawOpen: 0.8 })
+  })
+
+  it("stops a failed loop, initializes a replacement, and ignores a disposed callback", async () => {
+    const env = environment()
+    const failed = fakeModel()
+    const fresh = fakeModel()
+    failed.detectForVideo.mockReturnValue(faceResult(0.3))
+    fresh.detectForVideo.mockReturnValue(faceResult(0.8))
+    vision.createModel.mockResolvedValueOnce(failed).mockResolvedValueOnce(fresh)
+    const { useFaceLandmarker: render } = await import("./useFaceLandmarker")
+    const frame = { readyState: 0, videoWidth: 640, videoHeight: 480 }
+    const obsolete = mount(render, true, frame as HTMLVideoElement)
+    await finishWarmup(env)
+    frame.readyState = 2
+    env.takeFrame()(10)
+    expect(obsolete.onBlendshapes).toHaveBeenLastCalledWith({ jawOpen: 0.3 })
+    const failedFrame = env.takeFrame()
+    failed.detectForVideo.mockImplementationOnce(() => {
+      throw new Error("Inference failed")
+    })
+    obsolete.writes.mockClear()
+    failedFrame(20)
+    await settle()
+    expect(obsolete.writes.mock.calls).toEqual([["error"], [null]])
+    expect(obsolete.onBlendshapes).toHaveBeenLastCalledWith(null)
+    expect(env.frames.size).toBe(0)
+    expect(failed.close).toHaveBeenCalledOnce()
+    obsolete.dispose()
+
+    frame.readyState = 0
+    const replacement = mount(render, true, frame as HTMLVideoElement)
+    await finishWarmup(env, 1)
+    expect(vision.createModel).toHaveBeenCalledTimes(2)
+    frame.readyState = 2
+    env.takeFrame()(30)
+    expect(replacement.onBlendshapes).toHaveBeenLastCalledWith({ jawOpen: 0.8 })
+    const staleFrame = env.takeFrame()
+    const frameId = env.requestFrame.mock.results.at(-1)?.value
+    replacement.dispose()
+    replacement.writes.mockClear()
+    replacement.onBlendshapes.mockClear()
+    fresh.detectForVideo.mockClear()
+    staleFrame(40)
+    expect(env.cancelFrame).toHaveBeenLastCalledWith(frameId)
+    expect(env.frames.size).toBe(0)
+    expect(fresh.detectForVideo).not.toHaveBeenCalled()
+    expect(replacement.writes).not.toHaveBeenCalled()
+    expect(replacement.onBlendshapes).not.toHaveBeenCalled()
+    expect(fresh.close).not.toHaveBeenCalled()
+  })
+
+  it("does not run a queued peer frame on a shared model that another owner closed", async () => {
+    const env = environment()
+    const model = fakeModel()
+    model.detectForVideo.mockReturnValueOnce(undefined).mockImplementation(() => {
+      throw new Error("Inference failed")
+    })
+    vision.createModel.mockResolvedValue(model)
+    const { useFaceLandmarker: render } = await import("./useFaceLandmarker")
+    const frame = { readyState: 0, videoWidth: 640, videoHeight: 480 }
+    const first = mount(render, true, frame as HTMLVideoElement)
+    const peer = mount(render, true, frame as HTMLVideoElement)
+    await finishWarmup(env)
+    expect(env.frames.size).toBe(2)
+    frame.readyState = 2
+    env.takeFrame()(10)
+    await settle()
+    expect(first.writes).toHaveBeenCalledWith("error")
+    expect(model.close).toHaveBeenCalledOnce()
+
+    model.detectForVideo.mockClear()
+    env.takeFrame()(20)
+    expect(model.detectForVideo).not.toHaveBeenCalled()
+    expect(peer.onBlendshapes.mock.calls).toEqual([[null], [null]])
+    expect(env.frames.size).toBe(0)
+    expect(peer.writes).toHaveBeenCalledWith("error")
+    expect(peer.writes).toHaveBeenLastCalledWith(null)
+    expect(model.close).toHaveBeenCalledOnce()
+  })
+
+  it("keeps a replacement cached when an old peer delivers its last queued frame", async () => {
+    const env = environment()
+    const retired = fakeModel()
+    const fresh = fakeModel()
+    retired.detectForVideo.mockReturnValueOnce(undefined).mockImplementation(() => {
+      throw new Error("Inference failed")
+    })
+    fresh.detectForVideo.mockReturnValue(faceResult(0.8))
+    vision.createModel.mockResolvedValueOnce(retired).mockResolvedValueOnce(fresh)
+    const { useFaceLandmarker: render } = await import("./useFaceLandmarker")
+    const frame = { readyState: 0, videoWidth: 640, videoHeight: 480 }
+    mount(render, true, frame as HTMLVideoElement)
+    const peer = mount(render, true, frame as HTMLVideoElement)
+    await finishWarmup(env)
+    frame.readyState = 2
+    env.takeFrame()(10)
+    const staleFrame = env.takeFrame()
+    await settle()
+
+    frame.readyState = 0
+    const replacement = mount(render, true, frame as HTMLVideoElement)
+    await finishWarmup(env, 1)
+    frame.readyState = 2
+    staleFrame(20)
+    await settle()
+    expect(peer.writes).toHaveBeenCalledWith("error")
+    expect(retired.detectForVideo).toHaveBeenCalledTimes(2)
+    expect(retired.close).toHaveBeenCalledOnce()
+    expect(env.frames.size).toBe(1)
+    env.takeFrame()(30)
+    expect(replacement.onBlendshapes).toHaveBeenLastCalledWith({ jawOpen: 0.8 })
+    mount(render)
+    await settle()
+    expect(vision.createModel).toHaveBeenCalledTimes(2)
+    expect(fresh.close).not.toHaveBeenCalled()
+  })
 })
