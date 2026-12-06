@@ -265,6 +265,33 @@ it.each(["happy", "melancholic", "chill"] as const)(
 )
 
 describe("Player completion transitions", () => {
+  it.each([
+    [false, false],
+    [false, true],
+    [true, false],
+    [true, true],
+  ])("preserves manual Next at the final track (Repeat: %s, active: %s)", (repeat, active) => {
+    const player = mountPlayer()
+    if (repeat) player.controls.onToggleRepeat?.()
+    player.queue.onSelectTrack?.(happy.at(-1)!.id)
+    player.flush()
+    if (!active) {
+      player.controls.onTogglePlay()
+      player.flush()
+    }
+    const media = player.media
+    expect(media.paused).toBe(!active)
+    expect(player.controls.nextDisabled).toBe(!repeat)
+
+    player.controls.onNext?.()
+    player.flush()
+
+    expect(player.queue.currentTrackId).toBe((repeat ? happy[0] : happy.at(-1)!).id)
+    expect(player.media.paused).toBe(!active)
+    if (repeat) expect(player.media).not.toBe(media)
+    else expect(player.media).toBe(media)
+  })
+
   it("advances once despite duplicate ended events and routine time updates", () => {
     const player = mountPlayer()
     player.media.finish()

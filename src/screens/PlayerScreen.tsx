@@ -35,6 +35,11 @@ import { useWaveformAnalyser } from "../hooks/useWaveformAnalyser"
  *  Previous switches back instead. */
 const PREVIOUS_RESTART_THRESHOLD_SECONDS = 3
 
+function nextOrderedTrackIndex(currentIndex: number, trackCount: number, repeat: boolean) {
+  if (currentIndex < trackCount - 1) return currentIndex + 1
+  return repeat ? 0 : null
+}
+
 /**
  * The upcoming shuffled order for a `trackCount`-long playlist (Fisher–
  * Yates), as playlist indices; `currentIndex` is the track playing when
@@ -383,11 +388,9 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
       advanceShuffled(false)
       return
     }
-    if (isLastTrack) {
-      if (isRepeatOn) setCurrentTrackIndex(0)
-      return
-    }
-    setCurrentTrackIndex((index) => index + 1)
+    setCurrentTrackIndex(
+      (index) => nextOrderedTrackIndex(index, tracks.length, isRepeatOn) ?? index,
+    )
   }
 
   // Previous: a 3-second threshold still decides "restart the current
@@ -489,22 +492,17 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
       advanceShuffled(true)
       return
     }
-    if (isLastTrack) {
-      if (isRepeatOn) {
-        resumeOnNextTrack()
-        setCurrentTrackIndex(0)
-      }
-      // Repeat off: retain the existing end-of-playlist behavior — stop.
-      return
-    }
+    const nextIndex = nextOrderedTrackIndex(currentTrackIndex, tracks.length, isRepeatOn)
+    if (nextIndex === null) return
     resumeOnNextTrack()
-    setCurrentTrackIndex((index) => index + 1)
+    setCurrentTrackIndex(nextIndex)
   }, [
     completion,
     consumeCompletion,
     isShuffleOn,
     advanceShuffled,
-    isLastTrack,
+    currentTrackIndex,
+    tracks.length,
     isRepeatOn,
     resumeOnNextTrack,
   ])
