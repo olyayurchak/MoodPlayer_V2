@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
 import type { PlayerTrack } from "../../data/playerTrack"
 import {
   spectrumGradient,
@@ -30,6 +30,40 @@ export function scrollRowIntoList(list: HTMLElement, row: Element) {
   const rowBox = row.getBoundingClientRect()
   if (rowBox.top < listBox.top) list.scrollTop += rowBox.top - listBox.top
   else if (rowBox.bottom > listBox.bottom) list.scrollTop += rowBox.bottom - listBox.bottom
+}
+
+/** The viewport observer also respects scroll clipping and hidden responsive layouts. */
+export function QueueArtwork({ src, isCurrent }: { src: string; isCurrent: boolean }) {
+  const imageRef = useRef<HTMLImageElement>(null)
+  const [requestedSrc, setRequestedSrc] = useState<string>()
+  const canObserve = typeof IntersectionObserver !== "undefined"
+  const showArtwork = isCurrent || requestedSrc === src || !canObserve
+
+  useEffect(() => {
+    const image = imageRef.current
+    if (showArtwork || !image) return
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.intersectionRatio < 0.01) return
+        setRequestedSrc(src)
+        observer.disconnect()
+      },
+      { threshold: 0.01 },
+    )
+    observer.observe(image)
+    return () => observer.disconnect()
+  }, [showArtwork, src])
+
+  return (
+    <img
+      ref={imageRef}
+      src={showArtwork ? src : undefined}
+      loading={!canObserve && !isCurrent ? "lazy" : undefined}
+      alt=""
+      className="size-[48px] shrink-0 rounded-[8px] object-cover"
+    />
+  )
 }
 
 function TrackRow({
@@ -98,11 +132,7 @@ function TrackRow({
         />
       )}
       <div className="relative flex min-w-0 items-center gap-[12px]">
-        <img
-          src={track.artwork}
-          alt=""
-          className="size-[48px] shrink-0 rounded-[8px] object-cover"
-        />
+        <QueueArtwork src={track.artwork} isCurrent={isCurrent} />
         <div className="flex min-w-0 flex-col gap-[2px] text-[14px] tracking-[-0.2px]">
           <p className="truncate font-medium text-white">{track.title}</p>
           <p className="truncate font-light text-[#cfcfcf]">{track.artist}</p>

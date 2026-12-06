@@ -9,7 +9,7 @@ import {
   type PlayerMoodAccent,
 } from "../../data/playerMoodAccent"
 import { copy as t } from "../../content/copy"
-import { scrollRowIntoList } from "./UpNextPanel"
+import { QueueArtwork, scrollRowIntoList } from "./UpNextPanel"
 
 /** Same gradient-ring-on-a-glass-surface technique `UpNextPanel.tsx` (and,
  *  before it, `PlayerMoodSelector`'s active pill) already uses for its own
@@ -191,11 +191,7 @@ function SelectableTrackRow({
         />
       )}
       <div className="relative flex min-w-0 items-center gap-[12px]">
-        <img
-          src={track.artwork}
-          alt=""
-          className="size-[48px] shrink-0 rounded-[8px] object-cover"
-        />
+        <QueueArtwork src={track.artwork} isCurrent={isCurrent} />
         <div className="flex min-w-0 flex-col gap-[2px] text-[14px] tracking-[-0.2px]">
           <p className="truncate font-medium text-white">{track.title}</p>
           <p className="truncate font-light text-[#cfcfcf]">{track.artist}</p>
