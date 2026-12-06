@@ -1,5 +1,10 @@
 @import url("https://fonts.googleapis.com/css2?family=Geist:wght@300;500&family=Space+Grotesk:wght@700&display=swap");
-@import "tailwindcss";
+@import "tailwindcss" source(none);
+
+@source "../index.html";
+@source "./**/*.{ts,tsx}";
+@source not "./**/*.{test,spec}.{ts,tsx}";
+@source not "./imports/**";
 
 /* Token values below are taken verbatim from the approved MoodPlayer Intro
    frames (Mobile 430x932, Desktop 1440x1024). Nothing is rounded or invented. */
