@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { FaceLandmarkerResult } from "@mediapipe/tasks-vision"
+import { MEDIAPIPE_WASM_BASE_URL } from "../config/mediapipe"
 import type { useFaceLandmarker } from "./useFaceLandmarker"
 
 const vision = vi.hoisted(() => ({
@@ -152,7 +153,7 @@ describe("FaceLandmarker initialization ownership", () => {
     const first = mount(render)
     const second = mount(render)
     await vi.dynamicImportSettled()
-    expect(vision.resolveFiles).toHaveBeenCalledOnce()
+    expect(vision.resolveFiles).toHaveBeenCalledExactlyOnceWith(MEDIAPIPE_WASM_BASE_URL)
     expect(vision.createModel).toHaveBeenCalledOnce()
     expect(env.images).toHaveLength(0)
 

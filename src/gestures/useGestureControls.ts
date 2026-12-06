@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react"
 import type { GestureRecognizer as GestureRecognizerType } from "@mediapipe/tasks-vision"
+import { MEDIAPIPE_WASM_BASE_URL } from "../config/mediapipe"
 import {
   GESTURE_CAMERA_CONSTRAINTS,
   GESTURE_CONFIDENCE,
   GESTURE_MODEL_ASSET_URL,
   GESTURE_TIMING,
-  GESTURE_WASM_BASE_URL,
   type GestureAction,
 } from "./gestureConfig"
 import { createGestureStabilizer, type GestureObservation } from "./gestureStabilizer"
@@ -22,7 +22,7 @@ export const GESTURE_FAILURE_STATUSES: readonly GestureControlStatus[] = [
 
 async function createRecognizer(): Promise<GestureRecognizerType> {
   const { FilesetResolver, GestureRecognizer } = await import("@mediapipe/tasks-vision")
-  const vision = await FilesetResolver.forVisionTasks(GESTURE_WASM_BASE_URL)
+  const vision = await FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_BASE_URL)
   const options = (delegate: "GPU" | "CPU") => ({
     baseOptions: { modelAssetPath: GESTURE_MODEL_ASSET_URL, delegate },
     runningMode: "VIDEO" as const,

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import type { FaceLandmarker as FaceLandmarkerType } from "@mediapipe/tasks-vision"
 import type { Connector } from "./faceMeshDraw"
 import warmupFaceUrl from "../assets/intro3/orb-happy-man-blue-v2.webp"
+import { MEDIAPIPE_WASM_BASE_URL } from "../config/mediapipe"
 
 export type FaceLandmarkerStatus = "loading" | "tracking" | "no-face" | "error"
 
@@ -67,7 +68,6 @@ type UseFaceLandmarkerResult = {
 // `index.css`. Nothing here is camera *data*: it's static task code/model
 // weights, not a frame of the user's video, so Guidelines §8's "frames
 // never leave the device" rule isn't implicated.
-const WASM_BASE_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm"
 const MODEL_ASSET_URL =
   "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task"
 
@@ -91,7 +91,7 @@ function loadFaceLandmarker(): Promise<LoadedFaceLandmarker> {
   if (sharedLoad) return sharedLoad
   const load = (async () => {
     const { FaceLandmarker, FilesetResolver } = await import("@mediapipe/tasks-vision")
-    const vision = await FilesetResolver.forVisionTasks(WASM_BASE_URL)
+    const vision = await FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_BASE_URL)
     const landmarker = await FaceLandmarker.createFromOptions(vision, {
       baseOptions: {
         modelAssetPath: MODEL_ASSET_URL,

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
+import { MEDIAPIPE_WASM_BASE_URL } from "../config/mediapipe"
 import { useGestureControls as renderGestureControls } from "./useGestureControls"
 
 const vision = vi.hoisted(() => ({ create: vi.fn(), fileset: vi.fn() }))
@@ -102,6 +103,7 @@ describe("Gesture camera and recognizer ownership", () => {
 
     hook.setEnabled(true)
     await vi.dynamicImportSettled()
+    expect(vision.fileset).toHaveBeenCalledExactlyOnceWith(MEDIAPIPE_WASM_BASE_URL)
     expect(hook.writes).toHaveBeenLastCalledWith("active")
     hook.setEnabled(false)
     expect(first.track.stop).toHaveBeenCalledOnce()
