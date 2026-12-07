@@ -256,7 +256,7 @@ export default function VibeResultScreen({
             <button
               type="button"
               onClick={onScanAgain}
-              className="relative flex h-[34px] items-center justify-center gap-[6px] whitespace-nowrap rounded-full px-[12px] text-[14px] font-medium text-[rgba(255,255,255,0.8)] transition-colors duration-200 before:absolute before:inset-x-0 before:-inset-y-[5px] before:content-[''] hover:bg-[rgba(255,255,255,0.06)] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              className="relative flex min-h-[34px] items-center justify-center gap-[6px] whitespace-nowrap rounded-full px-[12px] text-[14px] font-medium text-[rgba(255,255,255,0.8)] transition-colors duration-200 before:absolute before:inset-x-0 before:-inset-y-[5px] before:content-[''] hover:bg-[rgba(255,255,255,0.06)] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
               <img
                 src={reloadMobile}
@@ -281,17 +281,17 @@ export default function VibeResultScreen({
             <button
               type="button"
               onClick={onScanAgain}
-              className="orb-glass-pill absolute bottom-[28px] left-1/2 flex h-[48px] -translate-x-1/2 items-center justify-center gap-[8px] whitespace-nowrap rounded-full px-[20px] text-[16px] font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              className="orb-glass-pill absolute bottom-[28px] left-1/2 flex min-h-[48px] -translate-x-1/2 items-center justify-center gap-[8px] whitespace-nowrap rounded-full px-[20px] text-[16px] font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
               <img src={reloadDesktop} alt="" className="size-[24px] shrink-0 object-cover" />
               <span>{t.vibeResult.scanAgainLabel}</span>
             </button>
           </div>
 
-          <div className="flex w-full flex-col items-center gap-[24px] lg:w-[568px] lg:items-start">
+          <div className="flex w-full min-w-0 flex-col items-center gap-[24px] lg:w-[568px] lg:items-start">
             <div className="flex w-full flex-col items-center gap-[40px] lg:items-start lg:gap-[54px]">
               <div className="flex w-full flex-col items-center gap-[24px] lg:items-start">
-                <div className="flex flex-col items-center gap-[12px] lg:items-start lg:gap-[20px]">
+                <div className="flex max-w-full flex-col items-center gap-[12px] lg:items-start lg:gap-[20px]">
                   <h1
                     data-screen-heading
                     tabIndex={-1}
@@ -313,11 +313,11 @@ export default function VibeResultScreen({
                       e.g. the Player screen's own track-title text) for
                       all three moods, not just Happy/Melancholic/Chill's
                       own individual gradient. */}
-                  <p className="text-center text-[36px] font-medium leading-[1.2] text-white lg:text-left lg:text-[60px]">
+                  <p className="max-w-full text-center text-[36px] font-medium leading-[1.2] wrap-anywhere text-white lg:text-left lg:text-[60px]">
                     {activeMood.name}
                   </p>
                 </div>
-                <p className="w-full text-center text-[18px] font-light leading-[1.4] text-[#f1f1f1] lg:w-[382px] lg:text-left">
+                <p className="w-full max-w-full text-center text-[18px] font-light leading-[1.4] text-[#f1f1f1] lg:w-[382px] lg:text-left">
                   {activeMood.description}
                 </p>
               </div>
@@ -325,74 +325,9 @@ export default function VibeResultScreen({
               <button
                 type="button"
                 onClick={() => onStartPlaylist?.(selectedMood)}
-                className="cta-pill cta-drift relative flex h-cta-h w-full items-center justify-center overflow-hidden rounded-pill border-[1.5px] border-cta-border bg-linear-to-r from-cta-button-from via-cta-button-via to-cta-button-to px-cta-x text-center font-sans text-cta font-medium text-white backdrop-blur-cta drop-shadow-cta focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white lg:w-[400px]"
+                className="cta-pill cta-drift relative flex min-h-cta-h w-full max-w-full items-center justify-center overflow-hidden rounded-pill border-[1.5px] border-cta-border bg-linear-to-r from-cta-button-from via-cta-button-via to-cta-button-to px-cta-x py-1 text-center font-sans text-cta font-medium text-white backdrop-blur-cta drop-shadow-cta focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white lg:w-[400px]"
               >
-                {/* The exact same approved shine/streak treatment as
-                    `CtaPill` (Intro) and `CameraPermissionCta` — reused
-                    verbatim via the shared `.cta-pill`/`.cta-border-svg`/
-                    `.cta-border-svg__track` CSS in `index.css`, not
-                    recreated. This button's Desktop box was originally
-                    380×68 (identical to `CameraPermissionCta`'s, track
-                    geometry reused unchanged) — widened to 400×68 (+20px)
-                    so the Ukrainian mood-selector row below (same fixed
-                    width, see its own doc comment) fits "Радість" /
-                    "Меланхолія" / "Чіл" on one line without wrapping or
-                    shrinking the pills, keeping this CTA visually aligned
-                    with that wider row rather than one narrower than the
-                    thing below it.
-
-                    Height reduced from 68 to 60 per this task's explicit
-                    request. First attempt swapped this button's own
-                    `py-cta-y` (the 20px/side vertical padding every other
-                    CTA shares via that token) for a *local* `py-[16px]`,
-                    reasoning padding+line-box arithmetic (68 = 20+20+~2px
-                    border+~26px text line box) backwards to a value that
-                    should yield 60 — and it measured as exactly 60px in
-                    that verification pass. It didn't hold in a real
-                    browser, still rendering 68px there. Root cause: the
-                    `~26px text line box` in that arithmetic isn't a fixed
-                    number — `text-cta`'s own `--text-cta--line-height` is
-                    the CSS keyword `normal`, which resolves from the
-                    *actually rendered* font's own metrics, not a fixed
-                    px value. Padding-driven sizing built on top of a
-                    `normal` line-height is therefore environment-
-                    dependent (whichever font is actually painted, in that
-                    browser, at that moment) — same padding, different
-                    real height depending on the browser/environment.
-                    Fixed by dropping padding-driven sizing entirely:
-                    `flex items-center justify-center` centers the label
-                    inside an explicit height, deterministic and
-                    independent of any font metric; `overflow-hidden`
-                    (already present) clips the text's own line-box if a
-                    fallback font's metrics ever want more vertical room
-                    than that allows, so the *button* itself can never
-                    render taller than its set height regardless of which
-                    font paints. That height is now the shared `h-cta-h`
-                    token (`--spacing-cta-h: 60px`, `index.css`) rather
-                    than this button's own local `h-[60px]` — a later,
-                    explicit follow-up task unified all four primary CTAs
-                    (this one, `CtaPill`, `CameraPermissionCta`,
-                    `ScanningCta`) onto that one shared token/mechanism,
-                    so they're now all `60px` and this button's local
-                    workaround was removed in favor of it. `px-cta-x` is
-                    untouched, still supplying horizontal breathing room
-                    the same way it always did — only the vertical sizing
-                    mechanism changed, not the horizontal padding value.
-                    Width/`lg:w-[400px]` is unaffected. The decorative
-                    border-trace SVG below scales
-                    with it: still `viewBox = (W-2, H-2)` / `rect = inset-1,
-                    (W-4)×(H-4)`, now against `H=60` instead of `68`
-                    (`58`/`56` in place of `66`/`64`) — same relationship,
-                    unchanged `W`/`x`; `rx`/`ry` scale the same way, from
-                    `32` (half of the old `64`) to `28` (half of the new
-                    `56`), keeping the trace's own ends fully rounded to
-                    match the pill shape exactly rather than relying on the
-                    browser's automatic rx/ry clamping for an
-                    now-oversized radius.
-                    No Mobile track variant, for the same reason
-                    `CameraPermissionCta` has none: this button is `w-full`
-                    (fluid) on Mobile, not a fixed size a trace rect could
-                    match — Mobile itself is unaffected by this change. */}
+                {/* The shared desktop CTA trace uses the default 400×60 button as its viewBox reference. */}
                 <svg
                   aria-hidden="true"
                   focusable="false"
@@ -414,28 +349,12 @@ export default function VibeResultScreen({
               </button>
             </div>
 
-            {/* This divider + mood-pill row was `lg:w-[380px]` (matching the
-                CTA above it) until the Ukrainian mood names ("Радість" /
-                "Меланхолія" / "Чіл") measured ~390px across at their
-                existing padding/font size — 10px over that width, forcing
-                "Чіл" onto a second row. Widened to `lg:w-[400px]` (the
-                CTA above was widened to match, see its own doc comment)
-                rather than shrinking the pills' padding/font, per this
-                task's explicit preference. English mood names are shorter
-                and already fit `380px` on one row; `400px` still fits them
-                on one row too, so this is a safe increase for English as
-                well as Ukrainian. Mobile is unaffected — this `lg:`-only
-                width doesn't apply below that breakpoint; Mobile keeps all
-                three pills on one row (see the pill container below). */}
-            <div className="flex w-full flex-col items-center gap-[16px] border-t border-[rgba(241,241,241,0.2)] pt-[16px] lg:w-[400px] lg:items-start">
+            {/* Match the desktop CTA width where it fits and let the pills wrap within the column. */}
+            <div className="flex w-full max-w-full flex-col items-center gap-[16px] border-t border-[rgba(241,241,241,0.2)] pt-[16px] lg:w-[400px] lg:items-start">
               <p className="w-full text-center text-[16px] font-light leading-[1.4] text-[#f1f1f1] lg:text-left">
                 {t.vibeResult.manualChooseLabel}
               </p>
-              {/* Mobile: one row (16px side padding fits all three even at
-                  360px); desktop keeps its wrapping row. The pills' white
-                  drop shadow is desktop-only — on mobile it read as a pale
-                  haze under the row. */}
-              <div className="flex w-full flex-nowrap items-center justify-center gap-[12px] lg:flex-wrap lg:justify-start">
+              <div className="flex w-full flex-wrap items-center justify-center gap-[12px] lg:justify-start">
                 {MOOD_IDS.map((moodId) => {
                   const isSelected = moodId === selectedMood
                   const label = t.vibeResult.moods[moodId].name
@@ -447,7 +366,7 @@ export default function VibeResultScreen({
                         type="button"
                         onClick={() => setSelectedMood(moodId)}
                         aria-pressed="true"
-                        className="relative shrink-0 rounded-pill border-[1.5px] border-transparent bg-[rgba(255,255,255,0.08)] px-[16px] py-[12px] text-[16px] font-medium text-white backdrop-blur-[20px] lg:px-[24px] lg:shadow-[0px_12px_24px_0px_rgba(255,255,255,0.08)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                        className="relative max-w-full rounded-pill border-[1.5px] border-transparent bg-[rgba(255,255,255,0.08)] px-[16px] py-[12px] text-[16px] font-medium wrap-anywhere text-white backdrop-blur-[20px] lg:px-[24px] lg:shadow-[0px_12px_24px_0px_rgba(255,255,255,0.08)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                       >
                         {label}
                         <span
@@ -465,7 +384,7 @@ export default function VibeResultScreen({
                       type="button"
                       onClick={() => setSelectedMood(moodId)}
                       aria-pressed="false"
-                      className="shrink-0 rounded-pill border-[1.5px] border-[rgba(255,255,255,0.12)] bg-[rgba(255,255,255,0.08)] px-[16px] py-[12px] text-[16px] font-medium text-white backdrop-blur-[20px] lg:px-[24px] lg:shadow-[0px_12px_24px_0px_rgba(255,255,255,0.08)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                      className="max-w-full rounded-pill border-[1.5px] border-[rgba(255,255,255,0.12)] bg-[rgba(255,255,255,0.08)] px-[16px] py-[12px] text-[16px] font-medium wrap-anywhere text-white backdrop-blur-[20px] lg:px-[24px] lg:shadow-[0px_12px_24px_0px_rgba(255,255,255,0.08)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                     >
                       {label}
                     </button>
