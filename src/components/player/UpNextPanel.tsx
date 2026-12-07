@@ -43,16 +43,22 @@ export function QueueArtwork({ src, isCurrent }: { src: string; isCurrent: boole
     const image = imageRef.current
     if (showArtwork || !image) return
 
+    let observing = true
+    const stop = () => {
+      if (!observing) return
+      observing = false
+      observer.disconnect()
+    }
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry.intersectionRatio < 0.01) return
+        if (!observing || !entry || entry.intersectionRatio < 0.01) return
         setRequestedSrc(src)
-        observer.disconnect()
+        stop()
       },
       { threshold: 0.01 },
     )
     observer.observe(image)
-    return () => observer.disconnect()
+    return stop
   }, [showArtwork, src])
 
   return (

@@ -146,12 +146,14 @@ function NowPlayingIndicator({ accent }: { accent?: PlayerMoodAccent }) {
 function SelectableTrackRow({
   track,
   isCurrent,
+  hiddenInPeek,
   accent,
   spectrum,
   onSelect,
 }: {
   track: PlayerTrack
   isCurrent: boolean
+  hiddenInPeek: boolean
   accent?: PlayerMoodAccent
   /** When set, the current row's ring is the same faint 1px mood-spectrum
    *  edge as desktop `UpNextPanel`'s, instead of `accent.gradient`. */
@@ -166,6 +168,7 @@ function SelectableTrackRow({
     <button
       type="button"
       onClick={() => onSelect(track.id)}
+      inert={hiddenInPeek}
       aria-current={isCurrent ? "true" : undefined}
       aria-label={label}
       style={accent && isCurrent ? { backgroundColor: accent.accentSecondaryTint } : undefined}
@@ -291,6 +294,7 @@ export default function MobileUpNextSheet({
    *  active drag is following the pointer 1:1. */
   const [dragOffsetPx, setDragOffsetPx] = useState<number | null>(null)
   const sheetRef = useRef<HTMLDivElement>(null)
+  const handleRef = useRef<HTMLButtonElement>(null)
   const dragRef = useRef<DragState | null>(null)
   const justDraggedRef = useRef(false)
   // Collapsed, the peek shows only the list's first visible row, so the
@@ -326,6 +330,20 @@ export default function MobileUpNextSheet({
     return PEEK_HEIGHT_PX + inset
   }
   const transform = dragOffsetPx === null ? restingTransform : `translateY(${dragOffsetPx}px)`
+
+  const setExpanded = (next: boolean, restoreFocus = false) => {
+    const focused = document.activeElement
+    if (
+      !next &&
+      (restoreFocus ||
+        (focused &&
+          listRef.current?.contains(focused) &&
+          !focused.closest('[aria-current="true"]')))
+    ) {
+      handleRef.current?.focus({ preventScroll: true })
+    }
+    setIsExpanded(next)
+  }
 
   const handlePointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
     const sheet = sheetRef.current
@@ -387,7 +405,7 @@ export default function MobileUpNextSheet({
     // sequence can reach this handler before React has re-rendered with
     // the last `pointermove`'s own `setDragOffsetPx`, which would make
     // that state value stale here.
-    setIsExpanded(drag.lastOffsetPx < midpoint)
+    setExpanded(drag.lastOffsetPx < midpoint)
     setIsDragging(false)
     setDragOffsetPx(null)
   }
@@ -400,12 +418,18 @@ export default function MobileUpNextSheet({
       justDraggedRef.current = false
       return
     }
-    setIsExpanded((current) => !current)
+    setExpanded(!isExpanded)
   }
 
   return createPortal(
     <div
       ref={sheetRef}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || !isExpanded) return
+        event.preventDefault()
+        event.stopPropagation()
+        setExpanded(false, true)
+      }}
       data-dragging={isDragging || undefined}
       style={{ transform }}
       // `px-[24px]`: the mobile Player's shared 24px gutter, so the sheet's
@@ -496,6 +520,7 @@ export default function MobileUpNextSheet({
             width was never the problem. Net effective hit height: 36 + 10
             = 46px, clearing the ~44px target. */}
         <button
+          ref={handleRef}
           type="button"
           aria-expanded={isExpanded}
           aria-controls="mobile-up-next-list"
@@ -563,6 +588,7 @@ export default function MobileUpNextSheet({
               key={track.id}
               track={track}
               isCurrent={track.id === currentTrackId}
+              hiddenInPeek={!isExpanded && track.id !== currentTrackId}
               accent={accent}
               spectrum={spectrum}
               onSelect={onSelectTrack}
