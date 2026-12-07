@@ -168,6 +168,7 @@ export type Copy = {
     }
     gestures: {
       heading: string
+      activationFailed: string
       on: string
       off: string
       openPalm: string
@@ -293,6 +294,8 @@ export const copy: Copy = {
     },
     gestures: {
       heading: "Gesture controls",
+      activationFailed:
+        "Could not turn on gesture controls. You can still use the player controls.",
       on: "On",
       off: "Off",
       openPalm: "Open palm",

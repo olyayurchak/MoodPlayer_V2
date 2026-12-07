@@ -292,9 +292,13 @@ export default function VibeResultScreen({
             <div className="flex w-full flex-col items-center gap-[40px] lg:items-start lg:gap-[54px]">
               <div className="flex w-full flex-col items-center gap-[24px] lg:items-start">
                 <div className="flex flex-col items-center gap-[12px] lg:items-start lg:gap-[20px]">
-                  <p className="text-center text-[24px] font-medium leading-[1.4] text-[#f1f1f1] lg:text-left lg:text-[28px]">
+                  <h1
+                    data-screen-heading
+                    tabIndex={-1}
+                    className="text-center text-[24px] font-medium leading-[1.4] text-[#f1f1f1] lg:text-left lg:text-[28px]"
+                  >
                     {t.vibeResult.heading}
-                  </p>
+                  </h1>
                   {/* Previously a gradient text-fill per Figma node
                       `284:2640` (`bg-gradient-to-r from-[#c23a86]
                       to-[#5e62c6]`, later recolored to the shared

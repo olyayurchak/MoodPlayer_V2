@@ -46,7 +46,12 @@ type ScreenProps = {
   requestAccess?: () => void
   suggestedMood?: string
 }
-type AppTree = ReactElement<{ children: ReactElement<{ children: ReactElement<ScreenProps> }> }>
+type AppTree = ReactElement<{
+  children: ReactElement<{
+    children: ReactElement<ScreenProps>
+    ref: { current: unknown }
+  }>
+}>
 
 function dependenciesChanged(previous: Dependencies, next: Dependencies) {
   return (
@@ -94,6 +99,8 @@ function mountApp(renderScanScreen = false) {
   let phase: ReturnType<typeof useFadeTransition>["phase"] = "none"
   let screenProps: ScreenProps = {}
   let scanTree: ReactNode
+  const focusHeading = vi.fn()
+  const focusHiddenHeading = vi.fn()
 
   // Only the renderer and fade boundary are mocked. App and the camera hook
   // run their real effects, in order, after a batch of state updates.
@@ -172,6 +179,12 @@ function mountApp(renderScanScreen = false) {
         navigate,
       })
       const tree = App() as AppTree
+      tree.props.children.props.ref.current = {
+        querySelectorAll: () => [
+          { getClientRects: () => [], focus: focusHiddenHeading },
+          { getClientRects: () => [{}], focus: () => focusHeading(screen) },
+        ],
+      }
       screenProps = tree.props.children.props.children.props
       if (renderScanScreen && screen === "camera-permission") {
         vi.mocked(useFadeTransition).mockReturnValue({
@@ -194,6 +207,8 @@ function mountApp(renderScanScreen = false) {
   return {
     getUserMedia,
     navigate,
+    focusHeading,
+    focusHiddenHeading,
     flush,
     get camera() {
       return screenProps
@@ -219,6 +234,12 @@ function mountApp(renderScanScreen = false) {
     get heading() {
       return findProps<{ children: string }>(scanTree, "h1")?.children
     },
+    get announcement() {
+      return findProps<{ role?: string; children: string }>(
+        Children.toArray(findProps<{ children: ReactNode }>(scanTree, "main")?.children)[0],
+        "div",
+      )
+    },
     tick(now: number, render = true) {
       const callbacks = [...frameCallbacks.values()]
       frameCallbacks.clear()
@@ -229,9 +250,12 @@ function mountApp(renderScanScreen = false) {
       screenProps.requestAccess!()
       flush()
     },
-    display(next: "intro" | "camera-permission" | "vibe-result" | "player") {
+    display(
+      next: "intro" | "camera-permission" | "vibe-result" | "player",
+      nextPhase = "none" as typeof phase,
+    ) {
       screen = next
-      phase = "none"
+      phase = nextPhase
       dirty = true
       flush()
     },
@@ -265,6 +289,24 @@ function mountApp(renderScanScreen = false) {
     },
   }
 }
+
+it("focuses the visible destination once after the accepted fade settles", () => {
+  const app = mountApp()
+  expect(app.focusHeading).not.toHaveBeenCalled()
+  app.navigate.mockReturnValueOnce(false)
+  ;(app.camera as ComponentProps<typeof CameraPermissionScreen>).onLogoClick?.()
+  app.flush()
+  expect(app.focusHeading).not.toHaveBeenCalled()
+
+  ;(app.camera as ComponentProps<typeof CameraPermissionScreen>).onLogoClick?.()
+  app.beginExit()
+  app.display("intro", "enter")
+  expect(app.focusHeading).not.toHaveBeenCalled()
+  app.display("intro")
+  app.display("intro")
+  expect(app.focusHeading).toHaveBeenCalledExactlyOnceWith("intro")
+  expect(app.focusHiddenHeading).not.toHaveBeenCalled()
+})
 
 async function reenterWhileRescanIsPending() {
   const app = mountApp()
@@ -466,6 +508,10 @@ describe("terminal face processing failure", () => {
     expect(app.camera.cameraStatus).toBe("granted")
     expect(app.visual).toBeUndefined()
     expect(app.heading).toBe(copy.cameraPermission.errorMediaPipeHeading)
+    expect(app.announcement).toMatchObject({
+      role: "status",
+      children: expect.stringContaining(copy.cameraPermission.errorMediaPipeHeading),
+    })
     expect(app.getUserMedia).toHaveBeenCalledOnce()
     expect(app.navigate).not.toHaveBeenCalled()
 
@@ -475,10 +521,12 @@ describe("terminal face processing failure", () => {
     expect(app.getUserMedia).toHaveBeenCalledTimes(2)
     expect(app.visual).toBeUndefined()
     expect(app.recoveryCta?.disabled).toBe(true)
+    expect(app.announcement?.children).toBe(copy.cameraPermission.requestingLabel)
     expect(app.heading).toBe(copy.cameraPermission.errorMediaPipeHeading)
 
     const replacement = await app.grant(1)
     expect(app.visual?.stream).toBe(replacement.stream)
+    expect(app.announcement?.children).toBe("")
     expect(app.scanCta?.progress).toBe(0)
   })
 
@@ -530,6 +578,7 @@ describe("terminal face processing failure", () => {
     await app.deny(1)
 
     expect(app.heading).toBe(copy.cameraPermission.errorDeniedHeading)
+    expect(app.announcement?.children).toContain(copy.cameraPermission.errorDeniedHeading)
     expect(app.visual).toBeUndefined()
     expect(app.getUserMedia).toHaveBeenCalledTimes(2)
     app.recoveryCta?.onClick?.()

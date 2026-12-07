@@ -220,6 +220,8 @@ export default function CameraPermissionScreen({
   onLogoClick?: () => void
 }) {
   const scanningVisualRef = useRef<ScanningVisualHandle>(null)
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const ctaWrapperRef = useRef<HTMLDivElement>(null)
   const scanAttemptRef = useRef(0)
   const mountedRef = useRef(false)
   const [scanResetKey, setScanResetKey] = useState(0)
@@ -240,6 +242,7 @@ export default function CameraPermissionScreen({
   // first-time case, unchanged.
   const {
     displayedValue: cameraPhase,
+    phase: cameraFadePhase,
     fadeClassName: cameraFadeClassName,
     navigate: navigateCameraFade,
   } = useFadeTransition<CameraPhase>(cameraStatus === "granted" ? "scanning" : "permission")
@@ -280,6 +283,20 @@ export default function CameraPermissionScreen({
   // completely unchanged" requirement), not stay on `ScanningVisual` with
   // some broken/frozen live state layered on top of it.
   const isScanning = cameraPhase === "scanning" && errorKind === null
+  const previousScanUiRef = useRef({ isScanning, errorKind })
+
+  useEffect(() => {
+    const heading = headingRef.current
+    if (!heading || cameraFadePhase !== "none") return
+    const previous = previousScanUiRef.current
+    previousScanUiRef.current = { isScanning, errorKind }
+    const doc = heading.ownerDocument
+    // Repair focus when the local scan or recovery UI replaces its focused CTA.
+    if (doc.activeElement !== doc.body) return
+    if (errorKind && errorKind !== previous.errorKind) {
+      ctaWrapperRef.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus()
+    } else if (isScanning && !previous.isScanning) heading.focus()
+  }, [cameraFadePhase, errorKind, isScanning])
 
   // `ScanningVisual` owns the actual face/pose detection this boolean is
   // derived from — it only ever reports the boolean via
@@ -403,6 +420,13 @@ export default function CameraPermissionScreen({
 
   return (
     <main className="relative flex min-h-[100dvh] items-center justify-center overflow-hidden bg-bg-base p-[24px] lg:min-h-[max(100dvh,var(--spacing-frame-h-lg))]">
+      <div role="status" className="sr-only">
+        {requestPending
+          ? t.cameraPermission.requestingLabel
+          : errorKind
+            ? `${heading}. ${subtitle}`
+            : ""}
+      </div>
       <AppBackground />
       <div className="relative flex w-full max-w-[382px] flex-col items-start gap-[64px] rounded-[24px] backdrop-blur-[20px] [@media(max-width:1023px)_and_(max-height:700px)]:gap-[40px] lg:max-w-[1242px] lg:border-[1.5px] lg:border-[rgba(255,255,255,0.12)] lg:bg-[rgba(118,118,118,0.08)] lg:p-[64px]">
         <div className="flex w-full items-center justify-between">
@@ -428,7 +452,12 @@ export default function CameraPermissionScreen({
           <div className="flex w-full flex-col items-start gap-[54px] [@media(max-width:1023px)_and_(max-height:700px)]:gap-[22px] lg:w-[568px]">
             <div className="flex flex-col items-start gap-[36px] [@media(max-width:1023px)_and_(max-height:700px)]:gap-[16px]">
               <div className="flex flex-col items-center gap-[8px] text-center lg:items-start lg:text-left">
-                <h1 className="text-[38px] font-medium leading-[1.2] text-white lg:whitespace-nowrap lg:text-[60px]">
+                <h1
+                  ref={headingRef}
+                  data-screen-heading
+                  tabIndex={-1}
+                  className="text-[38px] font-medium leading-[1.2] text-white lg:whitespace-nowrap lg:text-[60px]"
+                >
                   {heading}
                 </h1>
                 <p className="w-full font-light leading-[1.4] text-[18px] text-[#f1f1f1] lg:w-[508px]">
@@ -468,7 +497,7 @@ export default function CameraPermissionScreen({
               </ul>
             </div>
 
-            <div className={`w-full ${cameraFadeClassName}`}>
+            <div ref={ctaWrapperRef} className={`w-full ${cameraFadeClassName}`}>
               {isScanning ? (
                 <ScanningCta progress={scanProgress} completed={scanCompleted} />
               ) : (

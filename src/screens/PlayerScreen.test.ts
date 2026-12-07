@@ -15,6 +15,9 @@ import PlayerScreen from "./PlayerScreen"
 import ChooseVibeCard from "../components/player/ChooseVibeCard"
 import PlayerControls from "../components/player/PlayerControls"
 import UpNextPanel from "../components/player/UpNextPanel"
+import MobilePlayerTriggers from "../components/player/MobilePlayerTriggers"
+import { useGestureControls, type GestureControlStatus } from "../gestures/useGestureControls"
+import { copy } from "../content/copy"
 import { playlistForMood } from "../data/playerTrack"
 import type { MoodId } from "../data/moods"
 
@@ -30,8 +33,8 @@ vi.mock("../hooks/useWaveformAnalyser", () => ({
   useWaveformAnalyser: () => ({ ensureStarted() {}, resumeExisting() {} }),
 }))
 vi.mock("../gestures/useGestureControls", () => ({
-  GESTURE_FAILURE_STATUSES: [],
-  useGestureControls: () => ({ status: "idle" }),
+  GESTURE_FAILURE_STATUSES: ["denied", "unavailable", "error"],
+  useGestureControls: vi.fn(),
 }))
 
 type Effect = Parameters<typeof useEffect>[0]
@@ -113,6 +116,8 @@ function mountPlayer(initialMood: MoodId = "happy") {
   let dirty = true
   let tree: ReactNode
   let mood: MoodId = initialMood
+  let gestureStatus: GestureControlStatus = "off"
+  vi.mocked(useGestureControls).mockImplementation(() => ({ status: gestureStatus }))
 
   vi.mocked(useState).mockImplementation((initial?: unknown) => {
     const index = stateIndex++
@@ -174,6 +179,21 @@ function mountPlayer(initialMood: MoodId = "happy") {
   flush()
   return {
     flush,
+    setGestureStatus(next: GestureControlStatus) {
+      gestureStatus = next
+      dirty = true
+      flush()
+    },
+    get gestureTrigger() {
+      return findProps<ComponentProps<typeof MobilePlayerTriggers>>(tree, MobilePlayerTriggers)!
+    },
+    get announcement() {
+      const main = findProps<{ children: ReactNode }>(tree, "main")
+      const status = Children.toArray(main?.children)[0]
+      return isValidElement<{ role: string; children: ReactNode }>(status)
+        ? status.props
+        : undefined
+    },
     setMood(next: MoodId) {
       mood = next
       dirty = true
@@ -198,6 +218,25 @@ function mountPlayer(initialMood: MoodId = "happy") {
 }
 
 const happy = playlistForMood("happy")
+
+it("announces gesture failure after the switch turns off and clears the message on retry", () => {
+  const player = mountPlayer()
+  player.gestureTrigger.onGesturesChange(true)
+  player.setGestureStatus("starting")
+  expect(player.announcement?.children).toBe("")
+
+  player.setGestureStatus("denied")
+  expect(player.gestureTrigger.gesturesOn).toBe(false)
+  player.setGestureStatus("off")
+  expect(player.announcement).toMatchObject({
+    role: "status",
+    children: copy.player.gestures.activationFailed,
+  })
+
+  player.gestureTrigger.onGesturesChange(true)
+  player.setGestureStatus("starting")
+  expect(player.announcement?.children).toBe("")
+})
 
 it.each([false, true])(
   "restarts past three seconds without replacing the audio (active: %s)",

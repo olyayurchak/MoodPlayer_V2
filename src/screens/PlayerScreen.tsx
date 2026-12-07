@@ -163,6 +163,7 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
   // switch and the mobile Gesture Controls popover's switch, and the one
   // input that starts/stops real recognition (`useGestureControls` below).
   const [gesturesOn, setGesturesOn] = useState(false)
+  const [gestureActivationFailed, setGestureActivationFailed] = useState(false)
 
   useEffect(() => {
     setActiveMood(mood)
@@ -326,7 +327,12 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
   // stopped, so the switch returns to Off rather than claiming it's on.
   // Manual controls are unaffected either way.
   useEffect(() => {
-    if (GESTURE_FAILURE_STATUSES.includes(gestureControls.status)) setGesturesOn(false)
+    if (GESTURE_FAILURE_STATUSES.includes(gestureControls.status)) {
+      setGestureActivationFailed(true)
+      setGesturesOn(false)
+    } else if (gestureControls.status === "starting" || gestureControls.status === "active") {
+      setGestureActivationFailed(false)
+    }
   }, [gestureControls.status])
   // `0–100` for `PlayerControls`' own existing slider range — converted
   // here, at the one boundary between this screen and the `0–1` range
@@ -564,6 +570,9 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
     // 0 where there is none). Desktop keeps its centered 1024px-minimum
     // frame and plain 24px padding.
     <main className="relative flex min-h-[100svh] items-start justify-center overflow-hidden bg-bg-base p-[24px] pt-[calc(24px_+_env(safe-area-inset-top))] player-wide:min-h-[max(100dvh,var(--spacing-frame-h-lg))] player-wide:items-center player-wide:pt-[24px]">
+      <div role="status" className="sr-only">
+        {gestureActivationFailed ? t.player.gestures.activationFailed : ""}
+      </div>
       <AppBackground
         playerLayout
         mobileGlows={accent?.backgroundGlows.mobile}
@@ -627,9 +636,13 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
           </div>
 
           <div className="flex w-full flex-col items-center gap-[8px] text-center tracking-[-0.2px]">
-            <p className="w-full truncate text-[24px] font-medium leading-[1.2] text-white">
+            <h1
+              data-screen-heading
+              tabIndex={-1}
+              className="w-full truncate text-[24px] font-medium leading-[1.2] text-white"
+            >
               {currentTrack.title}
-            </p>
+            </h1>
             <p className="w-full text-[16px] font-light leading-[1.4] text-[#cfcfcf]">
               {currentTrack.artist}
             </p>
@@ -730,9 +743,13 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
 
               <div className="flex w-full flex-col items-center">
                 <div className="flex w-full flex-col items-center gap-[12px] text-center tracking-[-0.2px]">
-                  <p className="w-full text-[36px] font-medium leading-[1.2] text-white">
+                  <h1
+                    data-screen-heading
+                    tabIndex={-1}
+                    className="w-full text-[36px] font-medium leading-[1.2] text-white"
+                  >
                     {currentTrack.title}
-                  </p>
+                  </h1>
                   <p className="w-full text-[20px] font-light leading-[1.4] text-[#cfcfcf]">
                     {currentTrack.artist}
                   </p>

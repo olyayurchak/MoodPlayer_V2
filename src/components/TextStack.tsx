@@ -4,7 +4,11 @@ import { copy as t } from "../content/copy"
 export default function TextStack() {
   return (
     <div className="flex w-full flex-col items-center gap-stack-gap text-center wrap-break-word">
-      <h1 className="font-display text-wordmark font-bold text-text-primary lg:text-wordmark-lg">
+      <h1
+        data-screen-heading
+        tabIndex={-1}
+        className="font-display text-wordmark font-bold text-text-primary lg:text-wordmark-lg"
+      >
         {t.common.wordmark}
       </h1>
       {/* `whitespace-pre-line` only makes a difference for translations that

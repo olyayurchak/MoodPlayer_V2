@@ -75,6 +75,17 @@ export default function App() {
     fadeClassName,
     navigate,
   } = useFadeTransition<Screen>(initialScreen())
+  const screenWrapperRef = useRef<HTMLDivElement>(null)
+  const settledScreenRef = useRef(screen)
+  useEffect(() => {
+    if (phase !== "none" || settledScreenRef.current === screen) return
+    const headings =
+      screenWrapperRef.current?.querySelectorAll<HTMLElement>("[data-screen-heading]")
+    const visibleHeading =
+      headings && Array.from(headings).find((heading) => heading.getClientRects().length)
+    settledScreenRef.current = screen
+    visibleHeading?.focus()
+  }, [screen, phase])
   // Owned here (not inside `CameraPermissionScreen`) so the permission
   // state survives every "Scan again" round trip through the Vibe Result
   // screen. Passed down as plain props; `CameraPermissionScreen` never
@@ -291,7 +302,9 @@ export default function App() {
   // underneath it is mounted exactly once per `navigate()`, not twice.
   return (
     <div className="bg-bg-base">
-      <div className={fadeClassName}>{renderScreen(screen)}</div>
+      <div ref={screenWrapperRef} className={fadeClassName}>
+        {renderScreen(screen)}
+      </div>
     </div>
   )
 }
