@@ -342,6 +342,119 @@ async function finishWarmup(env: ReturnType<typeof environment>, imageIndex = 0)
 }
 
 describe("FaceLandmarker live inference ownership", () => {
+  it("follows native video callbacks and cancels them when the scan owner is disposed", async () => {
+    const env = environment()
+    const model = fakeModel()
+    model.detectForVideo.mockReturnValue(faceResult())
+    vision.createModel.mockResolvedValue(model)
+    const { useFaceLandmarker: render } = await import("./useFaceLandmarker")
+    const requestVideoFrameCallback = vi.fn<(callback: () => void) => number>(() => 17)
+    const cancelVideoFrameCallback = vi.fn()
+    const frame = {
+      readyState: 2,
+      videoWidth: 640,
+      videoHeight: 480,
+      requestVideoFrameCallback,
+      cancelVideoFrameCallback,
+    }
+    const owner = mount(render, true, frame as unknown as HTMLVideoElement)
+    await finishWarmup(env)
+    expect(model.detectForVideo).toHaveBeenCalledTimes(2)
+    expect(env.requestFrame).not.toHaveBeenCalled()
+    requestVideoFrameCallback.mock.calls[0][0]()
+    expect(model.detectForVideo).toHaveBeenCalledTimes(3)
+
+    owner.dispose()
+    expect(cancelVideoFrameCallback).toHaveBeenCalledExactlyOnceWith(17)
+    requestVideoFrameCallback.mock.calls[1][0]()
+    expect(model.detectForVideo).toHaveBeenCalledTimes(3)
+    expect(requestVideoFrameCallback).toHaveBeenCalledTimes(2)
+  })
+
+  it("processes the first frame and skips repeats without relying on display or currentTime", async () => {
+    const env = environment()
+    const model = fakeModel()
+    model.detectForVideo.mockReturnValue(faceResult(0.3))
+    vision.createModel.mockResolvedValue(model)
+    const { useFaceLandmarker: render } = await import("./useFaceLandmarker")
+    const quality = { totalVideoFrames: 7, droppedVideoFrames: 2 }
+    const frame = {
+      readyState: 2,
+      videoWidth: 640,
+      videoHeight: 480,
+      currentTime: 0,
+      getVideoPlaybackQuality: () => quality,
+    }
+    const owner = mount(render, true, frame as HTMLVideoElement)
+    await finishWarmup(env)
+    expect(model.detectForVideo).toHaveBeenCalledTimes(2)
+    frame.currentTime = 1
+    env.takeFrame()(10)
+    quality.totalVideoFrames++
+    quality.droppedVideoFrames++
+    env.takeFrame()(20)
+    expect(model.detectForVideo).toHaveBeenCalledTimes(3)
+    expect(owner.onBlendshapes.mock.calls).toEqual([[null], [{ jawOpen: 0.3 }], [{ jawOpen: 0.3 }]])
+    const staleFrame = env.takeFrame()
+    owner.dispose()
+    quality.totalVideoFrames++
+    staleFrame(30)
+    expect(model.detectForVideo).toHaveBeenCalledTimes(3)
+    expect(env.frames.size).toBe(0)
+  })
+
+  it("accepts counter resets and a replacement stream without resetting model timestamps", async () => {
+    const env = environment()
+    const model = fakeModel()
+    model.detectForVideo.mockReturnValue(faceResult())
+    vision.createModel.mockResolvedValue(model)
+    const { useFaceLandmarker: render } = await import("./useFaceLandmarker")
+    const quality = { totalVideoFrames: 7, droppedVideoFrames: 0 }
+    const frame = {
+      readyState: 2,
+      videoWidth: 640,
+      videoHeight: 480,
+      srcObject: {},
+      getVideoPlaybackQuality: () => quality,
+    }
+    const clock = vi.spyOn(performance, "now").mockReturnValue(100)
+    try {
+      mount(render, true, frame as unknown as HTMLVideoElement)
+      await finishWarmup(env)
+      quality.totalVideoFrames = 1
+      env.takeFrame()(10)
+      env.takeFrame()(20)
+      expect(model.detectForVideo).toHaveBeenCalledTimes(3)
+      frame.srcObject = {}
+      env.takeFrame()(30)
+      env.takeFrame()(40)
+      expect(model.detectForVideo).toHaveBeenCalledTimes(4)
+      const times = model.detectForVideo.mock.calls.map(([, timestamp]) => timestamp)
+      expect(times.every((time, index) => index === 0 || time > times[index - 1])).toBe(true)
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it("keeps scanning when the playback-quality API reports no live frame count", async () => {
+    const env = environment()
+    const model = fakeModel()
+    model.detectForVideo.mockReturnValue(faceResult())
+    vision.createModel.mockResolvedValue(model)
+    const { useFaceLandmarker: render } = await import("./useFaceLandmarker")
+    const frame = {
+      readyState: 2,
+      videoWidth: 640,
+      videoHeight: 480,
+      getVideoPlaybackQuality: () => ({ totalVideoFrames: 0, droppedVideoFrames: 0 }),
+    }
+    mount(render, true, frame as HTMLVideoElement)
+    await finishWarmup(env)
+    env.takeFrame()(10)
+    env.takeFrame()(20)
+    expect(model.detectForVideo).toHaveBeenCalledTimes(4)
+  })
+
   it("requires ready video and positive width, then processes each usable scheduled frame", async () => {
     const env = environment()
     const model = fakeModel()

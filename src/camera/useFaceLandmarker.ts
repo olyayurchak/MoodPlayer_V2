@@ -86,6 +86,15 @@ type LoadedFaceLandmarker = {
  */
 let sharedLoad: Promise<LoadedFaceLandmarker> | null = null
 const retiredLandmarkers = new WeakSet<FaceLandmarkerType>()
+const lastInferenceTimes = new WeakMap<FaceLandmarkerType, number>()
+
+function detectFrame(landmarker: FaceLandmarkerType, frame: HTMLCanvasElement | HTMLVideoElement) {
+  // The model is shared across warmup and scan owners. Keep its timestamps
+  // increasing even when two calls fall within the same clock tick.
+  const timestamp = Math.max(performance.now(), (lastInferenceTimes.get(landmarker) ?? -1) + 0.01)
+  lastInferenceTimes.set(landmarker, timestamp)
+  return landmarker.detectForVideo(frame, timestamp)
+}
 
 function loadFaceLandmarker(): Promise<LoadedFaceLandmarker> {
   if (sharedLoad) return sharedLoad
@@ -149,7 +158,7 @@ async function warmUp(landmarker: FaceLandmarkerType) {
   const ctx = canvas.getContext("2d")
   if (!ctx) throw new Error("FaceLandmarker warm-up canvas unavailable")
   ctx.drawImage(image, 80, 0, 480, 480)
-  landmarker.detectForVideo(canvas, performance.now())
+  detectFrame(landmarker, canvas)
 }
 
 /** Starts loading the shared `FaceLandmarker` without waiting for it —
@@ -373,7 +382,7 @@ const KEY_MESH_LANDMARK_INDICES = [10, 152, 1, 61, 291, 33, 263, 234, 454, 172, 
  * Loads the MediaPipe `FaceLandmarker` task (the current Tasks-API
  * successor to the legacy `FaceMesh` package — Guidelines §7) lazily, only
  * once `enabled` is true, and runs it against `videoEl` in a
- * `requestAnimationFrame` loop.
+ * Video frame callbacks, with a `requestAnimationFrame` fallback.
  *
  * Never throws: every failure mode (WASM load, model load, an
  * unsupported/no-WebGL environment, a per-frame detection error) resolves
@@ -387,7 +396,7 @@ const KEY_MESH_LANDMARK_INDICES = [10, 152, 1, 61, 291, 33, 263, 234, 454, 172, 
  * `ExpressionSnapshot`), or `null` whenever no face is tracked —
  * deliberately never routed through `useState`/the hook's own return
  * value. A real scan produces a new blendshapes object on essentially
- * every animation frame (tens of times per second); an earlier version
+ * every fresh video frame (tens of times per second); an earlier version
  * exposed this as reactive state instead, which meant every one of those
  * frames triggered a full render+effect cascade through every component
  * between this hook and its consumer — precisely what caused a real,
@@ -414,7 +423,6 @@ export function useFaceLandmarker(
   const [tessellationConnectors, setTessellationConnectors] = useState<Connector[] | null>(null)
 
   const landmarkerRef = useRef<FaceLandmarkerType | null>(null)
-  const rafRef = useRef<number | null>(null)
   // Always the latest `onBlendshapes` — updated every render (a plain
   // assignment during render is safe here since it never reads state,
   // only stores a reference for the detection loop below to call
@@ -429,6 +437,10 @@ export function useFaceLandmarker(
     // Per-run flag: a cleanup only ever cancels its own run, so a stale
     // setup or loop can't touch state after unmount or a re-run.
     let cancelled = false
+    let frameId: number | null = null
+    const hasVideoCallbacks =
+      typeof videoEl.requestVideoFrameCallback === "function" &&
+      typeof videoEl.cancelVideoFrameCallback === "function"
     setStatus("loading")
     setLandmarks(null)
     onBlendshapesRef.current?.(null)
@@ -468,15 +480,39 @@ export function useFaceLandmarker(
           setLandmarks(null)
           onBlendshapesRef.current?.(null)
         }
+        let lastSource = videoEl?.srcObject
+        let lastFrame: number | undefined
+        const isFreshFrame = (video: HTMLVideoElement) => {
+          if (lastSource !== video.srcObject) {
+            lastSource = video.srcObject
+            lastFrame = undefined
+          }
+          // The detection video can be hidden. Chrome still advances its
+          // total, but can count those readable frames as dropped for display.
+          const count = video.getVideoPlaybackQuality?.().totalVideoFrames ?? 0
+          if (!Number.isFinite(count) || count <= 0) {
+            // Some browsers cannot report frame counts for live streams.
+            lastFrame = undefined
+            return true
+          }
+          if (count === lastFrame) return false
+          lastFrame = count
+          return true
+        }
         const loop = () => {
           if (cancelled || landmarkerRef.current !== landmarker || !videoEl) return
+          frameId = null
           if (retiredLandmarkers.has(landmarker)) {
             reportInferenceFailure()
             return
           }
           try {
-            if (videoEl.readyState >= 2 && videoEl.videoWidth > 0) {
-              const result = landmarker.detectForVideo(videoEl, performance.now())
+            if (
+              videoEl.readyState >= 2 &&
+              videoEl.videoWidth > 0 &&
+              (hasVideoCallbacks || isFreshFrame(videoEl))
+            ) {
+              const result = detectFrame(landmarker, videoEl)
               const faces = result.faceLandmarks
               if (faces && faces.length > 0) {
                 setLandmarks(faces[0])
@@ -506,7 +542,11 @@ export function useFaceLandmarker(
             reportInferenceFailure()
             return // Stop the loop — a thrown detection error won't self-heal.
           }
-          rafRef.current = requestAnimationFrame(loop)
+          if (!cancelled) {
+            frameId = hasVideoCallbacks
+              ? videoEl.requestVideoFrameCallback(loop)
+              : requestAnimationFrame(loop)
+          }
         }
         loop()
       } catch {
@@ -518,8 +558,10 @@ export function useFaceLandmarker(
 
     return () => {
       cancelled = true
-      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
-      rafRef.current = null
+      if (frameId !== null) {
+        if (hasVideoCallbacks) videoEl.cancelVideoFrameCallback(frameId)
+        else cancelAnimationFrame(frameId)
+      }
       // Not closed: the shared instance stays ready for the next scan.
       landmarkerRef.current = null
     }

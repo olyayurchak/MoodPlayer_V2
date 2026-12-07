@@ -78,11 +78,12 @@ const FRONT_ENTER = 0.18 // moderate → front only once magnitude drops below t
 const STRONG_ENTER = 0.5 // moderate → strong once magnitude reaches this
 const STRONG_EXIT = 0.4 // strong → moderate only once magnitude drops below this (lower than STRONG_ENTER)
 
-// Exponential-moving-average weight applied to each new raw sample —
-// lower is smoother/slower to react, higher tracks the raw signal more
-// closely. 0.2 damps ordinary per-frame detection jitter while still
-// following a real, sustained head turn within a few frames.
-const SMOOTHING = 0.2
+// Preserve the old 20% weight per tick of the 60 Hz animation-frame loop.
+const REFERENCE_FRAME_MS = 1000 / 60
+const RETAINED_WEIGHT = 0.8
+// One decay time constant caps the influence of a single observation after
+// a long gap while still allowing a full 15 fps interval to contribute.
+const MAX_INTERVAL_MS = -REFERENCE_FRAME_MS / Math.log(RETAINED_WEIGHT)
 
 /**
  * A lightweight yaw ("turned left/right") proxy derived from two already-
@@ -121,7 +122,7 @@ function estimateRawYaw(landmarks: FaceLandmarkPoint[]): number | null {
  * Tracks head-turn pose across frames from the same landmarks
  * `useFaceLandmarker` already returns — no new MediaPipe output, no new
  * model, no per-frame cost beyond three landmark lookups and a couple of
- * comparisons. Owns its own smoothing (`SMOOTHING`) and state hysteresis
+ * comparisons. Owns its own elapsed-time smoothing and state hysteresis
  * (the `*_ENTER`/`*_EXIT` thresholds) internally via refs, so the caller
  * just reads the latest `HeadPose` each render without managing any of
  * that itself.
@@ -136,12 +137,25 @@ function estimateRawYaw(landmarks: FaceLandmarkPoint[]): number | null {
 export function useHeadPose(landmarks: FaceLandmarkPoint[] | null): HeadPose | null {
   const smoothedYawRef = useRef(0)
   const stateRef = useRef<HeadPoseState>("front")
+  const lastSampleRef = useRef<{ landmarks: FaceLandmarkPoint[]; time: number } | null>(null)
 
-  if (!landmarks) return null
+  if (!landmarks) {
+    lastSampleRef.current = null
+    return null
+  }
 
-  const raw = estimateRawYaw(landmarks)
+  const lastSample = lastSampleRef.current
+  const raw = lastSample?.landmarks === landmarks ? null : estimateRawYaw(landmarks)
   if (raw !== null) {
-    smoothedYawRef.current = smoothedYawRef.current * (1 - SMOOTHING) + raw * SMOOTHING
+    const now = performance.now()
+    const elapsed = lastSample
+      ? Math.min(Math.max(0, now - lastSample.time), MAX_INTERVAL_MS)
+      : REFERENCE_FRAME_MS
+    const retained = RETAINED_WEIGHT ** (elapsed / REFERENCE_FRAME_MS)
+    smoothedYawRef.current = smoothedYawRef.current * retained + raw * (1 - retained)
+    lastSampleRef.current = { landmarks, time: now }
+  } else if (lastSample?.landmarks !== landmarks) {
+    lastSampleRef.current = null
   }
 
   const yaw = smoothedYawRef.current
