@@ -115,10 +115,12 @@ export default function MoodPlayerLogo({
   onClick,
   accent,
   liquid,
+  playerLayout = false,
 }: {
   onClick?: () => void
   accent?: PlayerMoodAccent
   liquid?: MoodSpectrum
+  playerLayout?: boolean
 }) {
   const gradientId = useId()
 
@@ -188,7 +190,9 @@ export default function MoodPlayerLogo({
     <>
       {icon}
       {/* Mobile-only tracking loosened (-3px -> -1px) so the letters don't read as touching at 24px; Desktop's -3px is unchanged. */}
-      <p className="whitespace-nowrap font-display text-[24px] font-bold leading-[0.9] tracking-[-1px] text-text-primary lg:text-[32px] lg:tracking-[-3px]">
+      <p
+        className={`whitespace-nowrap font-display text-[24px] font-bold leading-[0.9] tracking-[-1px] text-text-primary ${playerLayout ? "player-wide:text-[32px] player-wide:tracking-[-3px]" : "lg:text-[32px] lg:tracking-[-3px]"}`}
+      >
         {t.common.wordmark}
       </p>
     </>

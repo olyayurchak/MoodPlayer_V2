@@ -157,7 +157,7 @@ function TrackRow({
  * implementation, `MobileUpNextSheet.tsx` (real drag-to-expand/collapse,
  * its own internal scroll, and real track selection, per the approved
  * Mobile Up Next sheet feature) — this component is no longer rendered on
- * the Mobile tree at all, and this file itself carries no `lg:`-only
+ * the Mobile tree at all, and this file itself carries no `player-wide:`-only
  * behavior changes from that work; everything below is exactly as it was
  * before that feature, Desktop-only, unchanged.
  *
@@ -168,12 +168,12 @@ function TrackRow({
  * playing, and Shuffle/Repeat never change it; only the current-row
  * highlight moves (each row's `track.id` against `currentTrackId`).
  *
- * Desktop keeps its own internal scroll area (`lg:overflow-y-auto` with a
+ * Desktop keeps its own internal scroll area (`player-wide:overflow-y-auto` with a
  * capped height, styled via the `.up-next-scroll` class in `index.css`
  * for a narrow, low-emphasis scrollbar matching the approved Figma design
  * instead of the browser's own thick default) so the panel's outer size
  * matches the approved frame without the whole page needing to grow with
- * the list. The `lg:pr-[10px]` below is the actual gutter between the
+ * the list. The `player-wide:pr-[10px]` below is the actual gutter between the
  * track rows and the scrollbar itself — Figma's own reference (node
  * `290:9614`/`290:9668`, a `3px`-wide, `#d9d9d9` floating thumb sitting a
  * further ~6px inside the panel's own right edge) has real breathing room
@@ -210,16 +210,16 @@ export default function UpNextPanel({
   }, [currentTrackId])
 
   return (
-    <div className="flex w-full flex-col gap-[20px] rounded-[24px] bg-[rgba(255,255,255,0.08)] p-[20px] backdrop-blur-[20px] lg:pt-[24px] lg:h-[715px] lg:w-[479px] lg:shrink-0">
+    <div className="flex w-full flex-col gap-[20px] rounded-[24px] bg-[rgba(255,255,255,0.08)] p-[20px] backdrop-blur-[20px] player-wide:pt-[24px] player-wide:h-[715px] player-wide:w-[479px] player-wide:shrink-0">
       <div className="flex flex-col gap-[2px] tracking-[-0.2px]">
-        <p className="text-[20px] font-medium text-white lg:text-[24px]">
+        <p className="text-[20px] font-medium text-white player-wide:text-[24px]">
           {t.player.upNextHeading}
         </p>
         <p className="text-[16px] font-light text-[#cfcfcf]">{t.player.upNextSubtitle(mood)}</p>
       </div>
       <div
         ref={listRef}
-        className="up-next-scroll flex flex-col gap-[8px] lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-[10px]"
+        className="up-next-scroll flex flex-col gap-[8px] player-wide:min-h-0 player-wide:flex-1 player-wide:overflow-y-auto player-wide:pr-[10px]"
       >
         {tracks.map((track) => (
           <TrackRow

@@ -131,13 +131,13 @@ type PlayerScreenProps = {
  * established. Layout, spacing, dimensions, and composition hierarchy
  * *do* come from those two frames.
  *
- * Two independent trees (`lg:hidden` / `hidden lg:flex`), not one tree with
- * `lg:` variants throughout — necessary here (unlike `VibeResultScreen`'s
+ * Two independent trees (`player-wide:hidden` / `hidden player-wide:flex`), not one tree with
+ * `player-wide:` variants throughout — necessary here (unlike `VibeResultScreen`'s
  * single responsive tree) because Mobile and Desktop don't just resize the
  * same elements, they *reorder* them: Desktop's header is one row (logo |
  * mood selector | language), while Mobile splits that into two stacked
  * rows (logo+language, then the mood selector on its own) per this task's
- * own explicit required Mobile order. A single `lg:`-varianted tree can't
+ * own explicit required Mobile order. A single `player-wide:`-varianted tree can't
  * express "same three groups, different row structure" without duplicating
  * most of the markup anyway, so this follows `CameraPermissionVisual.tsx`'s
  * own established precedent for exactly this situation instead. Up Next
@@ -563,13 +563,14 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
     // The top padding adds the top safe-area inset (notch / status area;
     // 0 where there is none). Desktop keeps its centered 1024px-minimum
     // frame and plain 24px padding.
-    <main className="relative flex min-h-[100svh] items-start justify-center overflow-hidden bg-bg-base p-[24px] pt-[calc(24px_+_env(safe-area-inset-top))] lg:min-h-[max(100dvh,var(--spacing-frame-h-lg))] lg:items-center lg:pt-[24px]">
+    <main className="relative flex min-h-[100svh] items-start justify-center overflow-hidden bg-bg-base p-[24px] pt-[calc(24px_+_env(safe-area-inset-top))] player-wide:min-h-[max(100dvh,var(--spacing-frame-h-lg))] player-wide:items-center player-wide:pt-[24px]">
       <AppBackground
+        playerLayout
         mobileGlows={accent?.backgroundGlows.mobile}
         desktopGlows={accent?.backgroundGlows.desktop}
       />
-      <div className="relative flex w-full max-w-[382px] flex-col gap-[24px] rounded-[24px] backdrop-blur-[20px] lg:max-w-[1242px] lg:gap-[64px] lg:border-[1.5px] lg:border-[rgba(255,255,255,0.12)] lg:bg-[rgba(118,118,118,0.08)] lg:p-[64px]">
-        {/* ---------- Mobile (below `lg`) ---------- */}
+      <div className="relative flex w-full max-w-[382px] flex-col gap-[24px] rounded-[24px] backdrop-blur-[20px] player-wide:max-w-[1242px] player-wide:gap-[64px] player-wide:border-[1.5px] player-wide:border-[rgba(255,255,255,0.12)] player-wide:bg-[rgba(118,118,118,0.08)] player-wide:p-[64px]">
+        {/* ---------- Mobile (below `player-wide`) ---------- */}
         {/* Compact closed-state Player (mobile reference, first screen): logo,
             artwork, track info, waveform, transport + volume, then the vibe /
             gesture triggers, 16px apart. The Up Next sheet is `fixed` and
@@ -592,13 +593,13 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
             The bottom padding also adds the bottom safe-area inset, matching
             the sheet's own inset-aware peek. */}
         <div
-          className="flex w-full flex-col items-center gap-[16px] lg:hidden"
+          className="flex w-full flex-col items-center gap-[16px] player-wide:hidden"
           style={{
             paddingBottom: `calc(${PEEK_HEIGHT_PX + 16 - 24}px + env(safe-area-inset-bottom))`,
           }}
         >
           <div className="flex w-full items-center justify-between">
-            <MoodPlayerLogo onClick={onLogoClick} accent={accent} liquid={liquid} />
+            <MoodPlayerLogo onClick={onLogoClick} accent={accent} liquid={liquid} playerLayout />
           </div>
 
           <div
@@ -682,7 +683,7 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
           />
         </div>
 
-        {/* ---------- Desktop (`lg` and up) ---------- */}
+        {/* ---------- Desktop (`player-wide` and up) ---------- */}
         {/* Figma node `549:1147`: header, then one 715px row of three zones —
             Now Playing (479px) · Up Next (479px) · utility rail (108px),
             24px apart (479 + 24 + 479 + 24 + 108 = this card's 1114px
@@ -690,9 +691,9 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
             previous Desktop layout used; only placement changed. The mood
             selector moved from the header into the rail's Choose Vibe card,
             and the gesture panel moved into the rail. */}
-        <div className="hidden w-full flex-col gap-[64px] lg:flex">
+        <div className="hidden w-full flex-col gap-[64px] player-wide:flex">
           <div className="flex w-full items-center justify-between">
-            <MoodPlayerLogo onClick={onLogoClick} accent={accent} liquid={liquid} />
+            <MoodPlayerLogo onClick={onLogoClick} accent={accent} liquid={liquid} playerLayout />
           </div>
 
           <div className="flex w-full items-start gap-[24px]">

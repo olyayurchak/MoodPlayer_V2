@@ -236,9 +236,9 @@ function SelectableTrackRow({
  * modal implementations portal), and needs no new dependency: `createPortal`
  * is already part of `react-dom`, a package this app already depends on.
  *
- * Always mounted (this file's own top-level element carries `lg:hidden`),
+ * Always mounted (this file's own top-level element carries `player-wide:hidden`),
  * matching `PlayerScreen`'s existing "both trees always mounted, switched
- * by CSS alone" pattern for the same reason — `lg:hidden` is a plain media
+ * by CSS alone" pattern for the same reason — `player-wide:hidden` is a plain media
  * query, so it hides this sheet correctly at Desktop widths regardless of
  * where in the DOM it physically lives.
  *
@@ -436,7 +436,7 @@ export default function MobileUpNextSheet({
       // card lines up with the artwork / waveform / volume / triggers above
       // (it was only capped by `max-w-[382px]`, i.e. near edge-to-edge
       // below 430px wide).
-      className="mobile-up-next-sheet fixed inset-x-0 bottom-0 z-40 flex justify-center px-[24px] lg:hidden"
+      className="mobile-up-next-sheet fixed inset-x-0 bottom-0 z-40 flex justify-center px-[24px] player-wide:hidden"
     >
       <div
         // A literal `h-[calc(100dvh-224px)]` Tailwind class would work

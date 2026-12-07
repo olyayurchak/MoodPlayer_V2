@@ -302,11 +302,11 @@ export default function PlayerWaveform({
         onPointerDown={(event) => handlePointerSeek(event.clientX)}
         onKeyDown={handleKeyDown}
         // Mobile-only invisible hit-area growth (`before:-top-[1px]
-        // before:-bottom-[1px]`, reset to `0` at `lg:`) — takes this row's
+        // before:-bottom-[1px]`, reset to `0` at `player-wide:`) — takes this row's
         // real ~42px touch target to ~44px without changing its own
         // rendered height by a single pixel; see this file's own doc
         // comment above for why Desktop instead only gets `cursor-pointer`.
-        className="relative flex h-[42px] w-full cursor-pointer items-end justify-between gap-[3px] before:absolute before:inset-x-0 before:-top-[1px] before:-bottom-[1px] before:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white lg:before:top-0 lg:before:bottom-0"
+        className="relative flex h-[42px] w-full cursor-pointer items-end justify-between gap-[3px] before:absolute before:inset-x-0 before:-top-[1px] before:-bottom-[1px] before:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white player-wide:before:top-0 player-wide:before:bottom-0"
       >
         {BAR_HEIGHTS.slice(0, BAR_COUNT).map((height, index) => (
           <span

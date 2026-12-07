@@ -212,7 +212,7 @@ export default function PlayerControls({
           onClick={onToggleShuffle}
           aria-pressed={isShuffleOn}
           aria-label={t.player.controls.shuffle}
-          className={`${ICON_BUTTON_BASE} size-[44px] lg:size-[36px] ${isShuffleOn ? ACTIVE_ACCENT_CLASS : ""}`}
+          className={`${ICON_BUTTON_BASE} ${isWide ? "size-[36px]" : "size-[44px]"} ${isShuffleOn ? ACTIVE_ACCENT_CLASS : ""}`}
         >
           <ShuffleIcon size={20} />
         </button>
@@ -276,7 +276,7 @@ export default function PlayerControls({
           onClick={onToggleRepeat}
           aria-pressed={isRepeatOn}
           aria-label={t.player.controls.repeat}
-          className={`${ICON_BUTTON_BASE} size-[44px] lg:size-[36px] ${isRepeatOn ? ACTIVE_ACCENT_CLASS : ""}`}
+          className={`${ICON_BUTTON_BASE} ${isWide ? "size-[36px]" : "size-[44px]"} ${isRepeatOn ? ACTIVE_ACCENT_CLASS : ""}`}
         >
           <RepeatIcon size={20} />
         </button>

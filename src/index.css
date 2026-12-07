@@ -6,6 +6,10 @@
 @source not "./**/*.{test,spec}.{ts,tsx}";
 @source not "./imports/**";
 
+/* Player desktop grid: 1114px content + 128px card padding + 3px border
+   + 48px outer gutters + 15px for the classic scrollbar. */
+@custom-variant player-wide (@media (min-width: 1308px));
+
 /* Token values below are taken verbatim from the approved MoodPlayer Intro
    frames (Mobile 430x932, Desktop 1440x1024). Nothing is rounded or invented. */
 @theme {
