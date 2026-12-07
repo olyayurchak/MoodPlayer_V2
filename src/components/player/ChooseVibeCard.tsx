@@ -123,7 +123,6 @@ export default function ChooseVibeCard({
         ref={tileRef}
         type="button"
         onClick={() => setIsOpen((open) => !open)}
-        aria-haspopup="true"
         aria-expanded={isOpen}
         aria-controls={menuId}
         aria-label={`${t.player.chooseVibeHeading}: ${moodName}`}
