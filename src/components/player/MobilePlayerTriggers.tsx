@@ -106,7 +106,7 @@ export default function MobilePlayerTriggers({
         aria-expanded={openPopover === "vibe"}
         aria-label={t.player.moodTriggerLabel(moodName)}
         className={`${TRIGGER_CLASS} relative w-[148px] shrink-0 px-[5px] transition-[background-color,border-color] motion-reduce:transition-none`}
-        style={{ borderColor: openPopover === "vibe" ? "transparent" : undefined }}
+        style={{ borderColor: openPopover === "vibe" ? "transparent" : "rgba(255, 255, 255, 0.4)" }}
       >
         <span
           aria-hidden="true"
