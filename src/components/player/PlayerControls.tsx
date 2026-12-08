@@ -1,4 +1,3 @@
-import type { CSSProperties } from "react"
 import { liquidVars, type MoodSpectrum, type PlayerMoodAccent } from "../../data/playerMoodAccent"
 import { copy as t } from "../../content/copy"
 import {
@@ -234,17 +233,11 @@ export default function PlayerControls({
             disabled={playDisabled}
             aria-pressed={isPlaying}
             aria-label={isPlaying ? t.player.controls.pause : t.player.controls.play}
-            style={
-              liquid
-                ? ({
-                    "--liquid-a": liquid.start,
-                    "--liquid-b": liquid.mid,
-                    "--liquid-c": liquid.end,
-                  } as CSSProperties)
-                : accent
-                  ? { backgroundImage: accent.gradient }
-                  : undefined
-            }
+            style={{
+              color: accent?.transportGlyphColor,
+              backgroundImage: liquid ? undefined : accent?.gradient,
+              ...(liquid && liquidVars(liquid)),
+            }}
             className={`flex size-[76px] items-center justify-center rounded-full text-white shadow-[0px_12px_24px_0px_rgba(255,255,255,0.08)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
               liquid
                 ? "play-liquid"

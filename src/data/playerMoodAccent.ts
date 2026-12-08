@@ -24,6 +24,8 @@ import type { MoodId } from "./moods"
  * None are derived, rounded, or invented.
  */
 export type PlayerMoodAccent = {
+  /** Optional Play and Pause glyph color for contrast against the transport gradient. */
+  transportGlyphColor?: string
   /** The artwork panel's ambient glow color (`box-shadow`, replacing this
    *  screen's universal `ARTWORK_GLOW_STYLE`) — each breakpoint's own
    *  accent color (Mobile `289:8617`, Desktop `284:3612`) at 40% alpha.
@@ -110,6 +112,7 @@ export type PlayerMoodAccent = {
 
 export const PLAYER_MOOD_ACCENTS: Partial<Record<MoodId, PlayerMoodAccent>> = {
   happy: {
+    transportGlyphColor: "#562436",
     artworkGlowMobile: "rgba(241,142,76,0.4)",
     artworkGlowDesktop: "rgba(241,160,78,0.4)",
     accentSecondaryTint: "rgba(241,142,76,0.1)",
