@@ -4,52 +4,37 @@
 
 ## Platform
 
-web
+MoodPlayer is a responsive web music player for desktop and mobile browsers.
 
-## Users
+## Users and purpose
 
-Casual listeners reaching for background music in an ambient, low-effort moment (working, relaxing, commuting) — they want music matched to how they're feeling right now without browsing playlists themselves.
+MoodPlayer is for listeners who want a low-effort way to choose background music. It suggests one of three bundled playlists based on facial cues. The listener decides whether the suggestion fits.
 
-## Product Purpose
+The scan is an experimental playlist suggestion. It does not determine a listener's emotion, mental health, or psychological state.
 
-MoodPlayer is a responsive browser-based music player that suggests one of exactly three mood-based playlists (Happy, Melancholic, Chill) from an on-device facial-cue scan, then lets the user confirm, reject, retry, or manually override the suggestion before playing music with standard playback controls. Success means the user reaches playback for a mood that feels right — confirmed or manually chosen — with minimal friction and without ever misrepresenting the scan as more than a suggestion.
+## User journey
 
-## Positioning
+1. Start from the Intro and explicitly request camera access.
+2. Complete a face scan to receive a suggested mood.
+3. Confirm the suggestion, choose another mood, or rescan.
+4. Enter the Player with the selected **Happy**, **Melancholic**, or **Chill** playlist. The three playlists bundle playable audio and artwork. The Player also lets listeners switch moods.
 
-On-device, camera-based facial-cue mood detection as the input mechanism for choosing a playlist — not manual mood/playlist browsing, and not a claim of objectively knowing the user's emotional or psychological state. A competing mood-playlist product built on manual selection or listening-history inference could not truthfully copy this mechanism.
+The current entry flow requires a completed scan. **Camera-free entry remains an unresolved product decision.** The manual choice on the result screen is available after a suggestion.
 
-## Operating Context
+## Camera and privacy
 
-Approved flow: Intro → camera permission → face scan → suggested vibe → user confirmation/manual override → player. Camera-based facial analysis is the core feature the user passes through, not an optional shortcut; there is no pre-scan skip-camera or choose-manually path (manual mood selection exists only after a suggestion has been produced). Runs in-browser on both mobile and desktop as one responsive product (shared component hierarchy, not separate apps). Supports English (default) and Ukrainian, switchable without losing playback/mood/navigation state. Optional gesture controls (approved mapping: open palm → play, closed fist → pause, thumb up → next track, thumb down → previous track) always have an equivalent standard UI control.
+- Camera denial, an unavailable camera, and face analysis failures present recovery feedback and a **Try Again** path. A denial does not trigger another automatic permission request.
+- Face and gesture processing run in the browser. The scan camera is released when leaving the camera screen. A captured still, when available, is held in memory for the result view and cleared when leaving it.
+- The application does not upload camera frames or persist them in browser storage. MediaPipe downloads its WASM and models from external hosts.
 
-## Capabilities and Constraints
+## Gestures and inclusive interaction
 
-- Exactly three mood modes: Happy, Melancholic, Chill (`src/data/moods.ts`) — no others.
-- Camera frames are processed on-device and must never be uploaded, stored, logged, or transmitted; no "never leaves your device" claim may be made until implementation is verified to behave that way.
-- Camera/MediaPipe failures (permission denied, unavailable, load failure) must always offer a working `Try Again` recovery path; permission is requested only after an explicit user action, never on page load, and never re-requested automatically after denial.
-- Mood-suggestion results must be described as a suggestion/current vibe/playlist recommendation — never as objective knowledge of emotional, psychological, or mental-health state.
-- Gesture recognition uses current MediaPipe Tasks (`@mediapipe/tasks-vision`), not legacy FaceMesh terminology; the specific task (e.g. Pose Landmarker) is chosen only after inspecting the approved gesture mapping.
-- **Open/undecided:** no real music catalog or licensing exists yet — `src/data/playerTrack.ts` is placeholder "Up next" content reproducing the approved Figma frames' exact placeholder copy, explicitly not a real content model. Future work should keep using placeholder/foundation data until a real catalog decision is made; do not invent a licensing source.
-- Stack (already established by the existing codebase, not a greenfield choice): Vite + React 19 + TypeScript, Tailwind CSS v4, `@mediapipe/tasks-vision` for face/gesture processing.
+Gesture controls are optional and off by default. Open palm plays, closed fist pauses, thumb up advances, and thumb down goes back. Each action has an equivalent standard Player control. Turning gestures off releases the gesture camera.
 
-## Brand Commitments
+Keyboard operation, visible focus, reduced-motion alternatives, and a 44 × 44 CSS px minimum for mobile touch targets are design requirements. See the [design system](DESIGN.md) for the verified accessibility changes and the [engineering guide](docs/ENGINEERING.md) for the limits of that verification.
 
-Name: MoodPlayer. No further binding brand/voice constraints confirmed beyond the approved Figma frames (visual system) referenced in `guidelines/Guidelines.md`.
+## Language and design references
 
-## Evidence on Hand
+The audited application uses English copy. English and Ukrainian support, with language switching that preserves playback, mood, and navigation state, is a product requirement whose implementation has not been verified.
 
-- Approved Desktop and Mobile Figma frames (referenced in `guidelines/Guidelines.md`) are the visual source of truth; component exports live under `src/imports/`.
-- No real audio/playlist catalog exists — only one unrelated intro sound effect (`src/assets/audio/bubble-scatter.mp3`) and placeholder track metadata/artwork for the Player screen. Do not treat placeholder track data as real content.
-- No testimonials, case studies, press, or pricing/licensing evidence exists; none should be fabricated.
-
-## Product Principles
-
-1. The camera-based scan is the entry mechanism to the core flow, never an optional shortcut — but its result is always framed as a suggestion, never as psychological truth.
-2. Manual mood selection is a required post-suggestion path, not a pre-scan escape hatch.
-3. Privacy by construction: camera frames stay on-device; no unverified privacy claims.
-4. One responsive product, not duplicated Desktop/Mobile apps — shared state, logic, and components throughout.
-5. Every gesture control has a standard UI equivalent; nothing essential is gesture-only.
-
-## Accessibility & Inclusion
-
-Must remain usable with keyboard controls and with reduced motion (`prefers-reduced-motion` respected); camera access itself is required to progress through the core flow, but camera/MediaPipe failure states must still provide clear feedback and a working recovery path so the experience never appears silently broken. Minimum 44×44px touch targets on mobile. No product-specific accessibility requirement beyond these was established.
+The [original Figma guidelines](guidelines/Guidelines.md) record the design brief. The [design system](DESIGN.md) records the current treatments and approved changes.

@@ -1,6 +1,6 @@
 ---
 name: MoodPlayer
-description: A calm, glowing nocturnal music player that reads your vibe through a facial-cue scan.
+description: A calm, glowing music player with an experimental playlist suggestion based on facial cues.
 colors:
   midnight-navy: "#050a18"
   text-primary: "#ffffff"
@@ -10,6 +10,7 @@ colors:
   mood-gradient-to: "#5576d8"
   cta-border: "rgb(255 255 255 / 0.25)"
   play-glyph: "#7351bb"
+  happy-transport-glyph: "#562436"
   glow-navy: "#172044"
   glow-purple: "#57206f"
   glow-magenta: "#8a255f"
@@ -90,6 +91,8 @@ components:
 
 ## Overview
 
+The [original Figma guidelines](guidelines/Guidelines.md) record the approved visual brief. This guide preserves its visual requirements and records the implemented layout and accessibility changes below.
+
 **Creative North Star: "The Night Aurora"**
 
 MoodPlayer lives in a deep, near-black night sky — Midnight Navy (`#050a18`) — lit from within by soft violet, magenta, and blue glow fields that drift behind every screen like aurora light glimpsed through a dark window. Out of that calm dark field glows a restrained signature accent: the Mood Gradient (magenta → violet → blue), used primarily for primary actions and active states. Everything else stays quiet — deep navy, soft white glass, restrained white glows — so that gradient reads as the app's pulse, not decoration.
@@ -109,10 +112,11 @@ The system is calm, glowing, and intimate rather than flashy or busy — one del
 The palette is a near-monochrome dark field (Midnight Navy, near-black glow hues) punctuated by a restrained warm accent — the Mood Gradient.
 
 ### Primary
-- **Mood Gradient** (`#a64ca6` → `#7458b8` → `#5576d8`, left-to-right on buttons/sliders, ~145° diagonal on large visual panels): the app's signature accent, used universally (the same three stops regardless of which of the three moods is active) on primary CTAs (`CtaPill`, Camera Permission CTA, Scanning CTA, Vibe Result CTA) and everywhere on Intro/Camera Permission/Scanning/Vibe Result. On the **Player** screen specifically, this is now the *default* — the treatment a mood falls back to until its own Player Mood Accent (below) is approved — rather than a value every mood is guaranteed to keep forever.
-- **Player Mood Accent** (`src/data/playerMoodAccent.ts`, `PLAYER_MOOD_ACCENTS`): a small, additive, Player-screen-only override layer, one mood at a time. A mood without its own approved Figma frame simply has no entry in this map, and every Player component treats a missing entry as "render the universal Mood Gradient above, unchanged." Currently populated:
-  - **Happy** (`#f1a04e` → `#eb6e51` → `#e54d56`, ~105° left-to-right — see the data file's own field-by-field comments for exactly which Figma node each value was copied from): replaces the Mood Gradient on the Player screen's Play/Pause button fill, the waveform's played bars, the volume slider's filled track, the header logo mark's icon (a real inline `<svg>` reusing the shared mark's own five bar paths/viewBox with its own `<linearGradient>` stops swapped in, not a separate asset and not a CSS mask), and the *ring* (not a solid border — an earlier pass tried a flat solid stroke here, corrected to reuse the same masked-gradient-ring technique the universal Mood Gradient's own selected-pill ring already uses) around: the artwork panel (plus its own ambient glow, a solid `box-shadow` color, not part of the ring), the selected "Happy" mood-selector pill, and the Up Next current-track row (plus its own translucent fill tint). It also overrides `AppBackground`'s own ambient glow field (see that component's `mobileGlows`/`desktopGlows` override props) with this mood's own approved warm coral/orange blobs, in place of the universal navy/violet/indigo set, at the same frame-relative positions. The gesture-panel action-label text and the Up Next duration labels are deliberately *not* part of this accent — both read one shared neutral color (`rgba(255,255,255,0.92)` and `#cfcfcf` respectively) across all three moods, an explicit "neutral regardless of mood" request superseding an earlier Happy-only accent on the gesture labels. Every other Player element (icon buttons, glass pills/panels, the gesture toggle, scrollbars, all typography) is unaffected and still reads from the shared tokens below.
-  - Melancholic and Chill: no entry yet — their own Player Mood Accent awaits their own approved Figma frames; until then the Player screen renders identically to how it did before this Happy milestone.
+- **Mood Gradient** (`#a64ca6` → `#7458b8` → `#5576d8`, left-to-right on buttons/sliders, ~145° diagonal on large visual panels): the app's signature accent, used universally (the same three stops regardless of which of the three moods is active) on primary CTAs (`CtaPill`, Camera Permission CTA, Scanning CTA, Vibe Result CTA) and everywhere on Intro/Camera Permission/Scanning/Vibe Result. The Player uses the mood-specific treatments below.
+- **Player Mood Accent** ([implementation](src/data/playerMoodAccent.ts)): theme-specific treatments for transport, waveform, volume, artwork, and other Player accents. Keep gesture action labels and queue durations neutral across themes.
+  - **Happy:** warm orange–coral gradient (`#f1a04e` → `#eb6e51` → `#e54d56`) with warm ambient glows.
+  - **Melancholic:** cool periwinkle–indigo gradient (`#8b8bf2` → `#6b6dc8` → `#4a4f9f`) with muted blue and violet glows.
+  - **Chill:** uses the shared magenta–violet–blue Mood Gradient. Each mood has its own Player spectrum for the open Choose Vibe ring.
 
 ### Neutral
 - **Midnight Navy** (`#050a18`): the base background for every screen (`<main>` on every screen carries this — never left to the browser's own white canvas, including during screen transitions).
@@ -135,14 +139,16 @@ The palette is a near-monochrome dark field (Midnight Navy, near-black glow hues
 - **Wordmark / Display** (700 weight, 54px mobile / 140px desktop, line-height 0.9, letter-spacing -3px): the MoodPlayer wordmark, both the Intro hero treatment and the compact 24px/32px header lockup (`MoodPlayerLogo`).
 - **Tagline / Body** (300 weight, 20px mobile / 28px desktop, line-height 1.4, letter-spacing -0.5px): supporting copy under the hero wordmark.
 - **CTA Label** (500 weight, 20px, line-height normal): primary button labels.
-- **UI Label** (500 weight, 16px): mood-selector pills, language switcher, control labels.
+- **UI Label** (500 weight, 16px): mood-selector pills and control labels. Apply the same hierarchy to a language switcher when localization is implemented.
 
 ### Named Rules
 **The Tight Wordmark Rule.** The wordmark's aggressive negative tracking (-3px) and 0.9 line-height are constant across every size it appears at (24px through 140px) — never loosen it to "improve readability"; the compression is the brand's type signature.
 
 ## Layout
 
-One shared responsive tree per screen (`lg:` Tailwind variants), not separate Desktop/Mobile component trees, except where a large visual panel's own gradient-border technique requires separate Mobile/Desktop markup (documented per-component, e.g. `CameraPermissionVisual`, `ScanningVisual`, Vibe Result's photo panel). The structural breakpoint is `lg` (1024px), matching the approved Desktop (1440×1024) and Mobile (430×932) Figma frames. Content is centered in a fixed-width column (`--container-content`: 430px mobile / 800px desktop) rather than fluid full-bleed text. Spacing is drawn directly from Figma's own measured values (e.g. 20px stack gap, 48px hero gap, 35px control-row gap) rather than forced into a generic 4/8px scale — exact values are preserved even when they don't round cleanly.
+The original Figma reference frames are 430 × 932 and 1440 × 1024. Layouts based on those frames still use `lg` (1024 CSS px) where appropriate, including the Vibe Result and camera visual panels. Preserve the centered reference content widths (430px compact and 800px desktop) and measured spacing, such as the 20px stack gap, 48px hero gap, and 35px control-row gap.
+
+The Player uses shared playback state and controls across separate compact and wide layouts. Its `player-wide` breakpoint starts at **1308 CSS px**, where the wide composition fits. Below that width the compact controls and queue sheet remain in use.
 
 ## Elevation & Depth
 
@@ -163,7 +169,7 @@ Pill radius (`200px`, effectively a full stadium shape) governs every interactiv
 
 ### Buttons
 - **Primary CTA (`cta-pill`):** Pill radius (`200px`), Mood Gradient fill (left-to-right), 60px height, 1.5px translucent white border (`rgba(255,255,255,0.25)`), white CTA-glow drop shadow. Desktop-only hover: a traced SVG stroke travels once around the border on `:hover`. Focus-visible and reduced-motion both fall back to a static brighter border, never the moving stroke. Press feedback: `scale(0.98)`.
-- **Play/Pause (icon-only):** 76px circle, Mood Gradient fill, elevated glass glow shadow. Swaps glyph on toggle; no border.
+- **Play/Pause (icon-only):** 76px circle, mood-specific gradient fill, and elevated glass glow. Happy uses Deep Berry (`#562436`) for both glyphs in compact and wide layouts. Melancholic and Chill retain their existing glyph treatment.
 - **Icon buttons (shuffle/repeat/prev/next):** Circular, `rgba(173,153,219,0.08)` fill, no border. 48px for previous/next; 36px desktop / 44px mobile (touch-target minimum) for shuffle/repeat. "On" state tints the icon `#d8b9ff` (Active Accent) rather than changing the fill.
 - **Focus/Active states (every button in the system):** `focus-visible` gets a 2px solid white outline, 2–4px offset. `:active` press gets `scale(0.98)`. No default browser outline is ever left in place.
 
@@ -172,6 +178,8 @@ Pill radius (`200px`, effectively a full stadium shape) governs every interactiv
 - **Inactive:** 1.5px `rgba(255,255,255,0.25)` border.
 - **Active/selected:** same glass fill and 1.5px *transparent* border (to preserve identical sizing), plus a separate absolutely-positioned overlay painting the Mood Gradient as a 1.5px ring via the `mask-composite: exclude` technique — never a gradient smeared behind the blur.
 
+- **Choose Vibe trigger:** The closed desktop and compact triggers use a neutral white border at 40% opacity. Opening replaces it with a masked ring in the current mood spectrum. The ring is decorative, and the reserved border preserves the trigger dimensions.
+
 ### Large Visual Panels (Camera / Scanning / Photo frames)
 - **Style:** 2px Mood Gradient border (diagonal, ~145°) via transparent-border + dual-background-layer `background-clip` technique; deep-navy-toward-violet interior fill gradient (`linear-gradient(137.37deg, rgb(18,23,47), rgb(21,16,42), rgb(16,11,34))`) behind it.
 
@@ -179,6 +187,8 @@ Pill radius (`200px`, effectively a full stadium shape) governs every interactiv
 - **Track:** 8px height, filled portion in the Mood Gradient (from/to stops only) up to the current value, remainder `rgba(255,255,255,0.18)`.
 - **Thumb:** 16px white circle with a subtle `rgba(255,255,255,0.4)` ring.
 - **Hit area:** invisible padding expands the tap target to 44px minimum without growing the visible 8px track.
+
+- **Keyboard focus:** The Volume input has a 2px white focus-visible outline with a 2px offset around the track.
 
 ### Toggles (Gesture Controls On/Off)
 - **Style:** a sliding active indicator (`left`/`width` transition) rather than independently-styled buttons; reduced motion drops the slide to an instant jump.
@@ -189,18 +199,30 @@ Pill radius (`200px`, effectively a full stadium shape) governs every interactiv
 ### Decorative Bubbles
 - **Style:** circular masked artwork, idle float animation (translate3d only, three keyframe variants, deterministic per-bubble timing derived from index — never random), disabled under reduced motion. Purely decorative: hidden from assistive technology.
 
+## Verified accessibility changes
+
+1. **Compact queue.** The collapsed sheet keeps its handle and current track available. Hidden rows are excluded from keyboard navigation and the accessibility tree. Escape collapses the sheet. If collapse hides the focused row, focus returns to the handle.
+2. **Player layout.** The compact layout remains in use until 1308 CSS px so the wide controls have room.
+3. **Screen focus and status.** Accepted transitions focus the destination heading in normal and reduced motion. Camera permission and failure states, and gesture activation failure, have accessible announcements.
+4. **Volume.** The slider has a visible keyboard focus indicator in every mood.
+5. **Happy transport.** Both Play and Pause use the approved Deep Berry glyph color.
+6. **Desktop Choose Vibe.** The trigger exposes its expanded state and controlled panel. The choices are a group of pressed-state buttons. Escape dismisses the panel and restores trigger focus.
+7. **Vibe Result text reflow.** Mood pills wrap as needed and preserve full labels at the verified 200% text sizing.
+
+Stage 08 evidence covers Chrome and Edge scenarios. See the [engineering guide](docs/ENGINEERING.md#camera-privacy-and-accessibility) for pending browser, physical-device, and assistive-technology checks.
+
 ## Do's and Don'ts
 
 ### Do:
-- **Do** use the Mood Gradient (`#a64ca6 → #7458b8 → #5576d8`) as the system's restrained signature accent — primarily on primary CTAs, active/selected states, play controls, and other key mood-related accents; on the Player screen, a mood's own Player Mood Accent (see above) takes over instead, once approved.
+- **Do** use the Mood Gradient (`#a64ca6 → #7458b8 → #5576d8`) as the system's restrained signature accent — primarily on primary CTAs, active/selected states, play controls, and other key mood-related accents; on the Player screen, use the approved treatment for the current mood.
 - **Do** convey elevation with a soft white glow or a backdrop-blur reveal of the ambient glow field behind a surface — never a dark shadow.
 - **Do** use pill radius (`200px`) on every interactive control; there are no sharp-cornered buttons in this system.
 - **Do** keep `<main>` on Midnight Navy (`#050a18`) on every screen, including during transitions, so no white flash of the browser's default canvas is ever visible.
 - **Do** give every gesture-controlled action a real, equivalent standard UI control (button, slider) — gestures are never the only way to trigger something.
 - **Do** provide a static brighter-border fallback for any hover-only motion effect, for both keyboard focus and `prefers-reduced-motion`.
+- **Do** keep manual mood selection in the post-suggestion flow. Camera-free entry requires a separate product decision.
 
 ### Don't:
 - **Don't** use `rgba(0,0,0,...)` box-shadows anywhere; this system has no dark-shadow vocabulary.
 - **Don't** reach for generic SaaS-dashboard, streaming-platform-grid, or glassmorphism-as-decoration patterns — glass and glow exist here to support the mood-scan ritual and the music, not to perform "modern UI."
-- **Don't** treat the camera-based mood scan as an optional shortcut, or add a pre-scan skip/choose-manually control — manual mood selection is a post-suggestion path only (Guidelines §2, §8).
 - **Don't** describe a mood-suggestion result as psychological fact in copy or UI language — always "suggested," "vibe," or "recommendation."
