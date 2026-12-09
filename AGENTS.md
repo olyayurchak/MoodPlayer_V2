@@ -1,41 +1,22 @@
-# MoodPlayer
+# MoodPlayer agent guidelines
 
-React + Vite + Tailwind CSS project running inside Figma Make.
+Use this guide for repository work across coding agents.
 
-## Development Server
+## Scope and product decisions
 
-A Vite development server is **already running** on `$PORT` (default 8443). You don't need to start it manually.
+- Inspect the existing implementation, relevant tests, and Git status before editing. Work on one focused task at a time and preserve unrelated local changes, Git LFS assets, and original Figma references.
+- Preserve approved UX, visual design, responsive behavior, and accessibility. Reuse existing dependencies, components, and ownership boundaries before proposing alternatives.
+- Keep camera acquisition and release, face analysis, gesture recognition, audio playback, mood mapping, and theme styling in their existing areas of responsibility.
+- Keep camera frames on-device. Do not upload, persist, or log them. Preserve stream, model, and callback cleanup across cancellation, retry, and navigation.
+- Describe facial-cue analysis as an experimental playlist suggestion. Manual mood selection follows the scan, and camera-free entry remains an unresolved product decision. Keep standard UI alternatives for gesture actions.
+- Obtain explicit owner approval before major refactoring, dependency replacement, file deletion, significant UX changes, destructive Git operations, pushes, or deployments.
 
-- Preview URL: The user can access the running app through the preview panel
-- Hot reload: Changes to source files are reflected immediately
+## Development and verification
 
-## Project Structure
+- For a fresh clone, follow the [README quick start](README.md#quick-start) for the toolchain, Git LFS hydration, installation, and local server. In a managed environment, check whether a preview server is already running and reuse it when available.
+- Follow the [engineering guide](docs/ENGINEERING.md) for architecture, Prettier, Oxlint, Vitest, TypeScript, build, and CI conventions. Run checks relevant to the change and validate the Git diff before declaring success.
+- Report what was changed, which checks ran, what passed, and any limitations or unresolved issues. Distinguish local checks from hosted CI, Preview builds from runtime checks, and automated browser evidence from physical-device testing.
 
-This is the canonical project structure. Start with task-relevant files below. Only follow imports or inspect other files when required, when a documented path is missing, or when the repository contradicts this guide.
+## Product and design references
 
-- `src/main.tsx` - React entrypoint; imports `src/index.css` and mounts `src/App.tsx` into the `#root` element
-- `src/App.tsx` - Primary application component and the usual starting point for UI work
-- `src/index.css` - Global CSS entrypoint and Tailwind CSS v4 import
-- `index.html` - Vite HTML shell containing the `#root` element and loading `src/main.tsx`
-- `package.json` - Project dependencies and the Vite build, development, preview, and formatting scripts
-- `vite.config.ts` - Vite configuration with React, Tailwind CSS v4, and Figma Make plugins plus the `@` alias for `src`
-- `.mise.toml` - Toolchain versions for Node.js and pnpm
-
-## Dependencies
-
-- Runtime: React 19 and React DOM 19
-- Styling: Tailwind CSS v4 with the `@tailwindcss/vite` plugin
-- Build tooling: Vite 8, TypeScript 5.7, and `@vitejs/plugin-react`
-- Formatting: oxfmt
-
-## Styling
-
-This project uses **Tailwind CSS v4** through the `@tailwindcss/vite` plugin configured in `vite.config.ts`. `src/index.css` imports Tailwind with `@import 'tailwindcss';`. Use Tailwind utility classes directly in JSX and put global CSS or Tailwind v4 theme customization in `src/index.css`. This scaffold does not need a Tailwind config file or PostCSS config.
-
-`src/main.tsx` imports `src/index.css`, so global font wiring belongs in `src/index.css`. Keep CSS `@import` statements first, then add any `@font-face` rules and font-family defaults there.
-
-## Code quality
-
-- Use double quotes for strings containing apostrophes (`"We're here to help"`), or escape them in single-quoted strings. An unescaped apostrophe in a single-quoted string breaks the build.
-- Ensure JSX tags are closed and braces are balanced.
-- Export components as default exports.
+Use the [product brief](PRODUCT.md) for the current flow and product decisions and the [design system](DESIGN.md) for approved treatments and responsive behavior. The [original Figma guidelines](guidelines/Guidelines.md) capture historical design inputs. Consult them for design intent and use current documentation and implementation for verified behavior.
