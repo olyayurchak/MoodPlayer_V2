@@ -118,6 +118,8 @@ export type Copy = {
    *  smallest mechanism that covers this one case — no interpolation
    *  library added for a single call site. */
   player: {
+    playbackRetry: string
+    playbackUnavailable: string
     upNextHeading: string
     /** Desktop Player utility rail's mood card heading (Figma node
      *  `549:1378`, "Choose Vibe"). */
@@ -271,6 +273,8 @@ export const copy: Copy = {
     },
   },
   player: {
+    playbackRetry: "Playback couldn’t start. Press Play to try again.",
+    playbackUnavailable: "This track is unavailable. Try another track.",
     upNextHeading: "Up next",
     chooseVibeHeading: "Choose Vibe",
     upNextSubtitle: (moodName) => `from the “${moodName}” playlist`,

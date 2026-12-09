@@ -259,6 +259,12 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
   const isPlaying = audio.status === "playing"
   const showPause = isPlaying || audio.status === "pending" || audio.status === "buffering"
   const playDisabled = audio.status === "error"
+  const playbackMessage =
+    audio.playbackIssue === "retryable"
+      ? t.player.playbackRetry
+      : audio.playbackIssue === "source"
+        ? t.player.playbackUnavailable
+        : ""
 
   // Live `prefers-reduced-motion`, re-checked on the OS setting's own
   // `change` event (unlike `useFadeTransition.ts`'s one-shot check at the
@@ -579,6 +585,14 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
         desktopGlows={accent?.backgroundGlows.desktop}
       />
       <div className="relative flex w-full max-w-[382px] flex-col gap-[24px] rounded-[24px] backdrop-blur-[20px] player-wide:max-w-[1242px] player-wide:gap-[64px] player-wide:border-[1.5px] player-wide:border-[rgba(255,255,255,0.12)] player-wide:bg-[rgba(118,118,118,0.08)] player-wide:p-[64px]">
+        <p
+          role="status"
+          className={
+            playbackMessage ? "text-center text-sm text-white player-wide:-mb-[48px]" : "sr-only"
+          }
+        >
+          {playbackMessage}
+        </p>
         {/* ---------- Mobile (below `player-wide`) ---------- */}
         {/* Compact closed-state Player (mobile reference, first screen): logo,
             artwork, track info, waveform, transport + volume, then the vibe /

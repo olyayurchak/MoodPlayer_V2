@@ -10,6 +10,7 @@ export type PlayerAudioStatus =
 
 export type UsePlayerAudioResult = {
   status: PlayerAudioStatus
+  playbackIssue: "retryable" | "source" | null
   completion: symbol | null
   consumeCompletion: (completion: symbol) => boolean
   invalidateCompletion: () => void
@@ -152,6 +153,7 @@ export function usePlayerAudio(src: string | undefined): UsePlayerAudioResult {
   const playAttemptRef = useRef<symbol | null>(null)
   const sourceFailedRef = useRef(false)
   const [status, setStatus] = useState<PlayerAudioStatus>(src ? "loading" : "error")
+  const [issue, setIssue] = useState<{ src: string; kind: "retryable" | "source" } | null>(null)
   const [currentTime, setCurrentTime] = useState(0)
   const [duration, setDuration] = useState(0)
   const [volume, setVolumeState] = useState(0.7)
@@ -185,22 +187,29 @@ export function usePlayerAudio(src: string | undefined): UsePlayerAudioResult {
   const volumeRef = useRef(volume)
   volumeRef.current = volume
 
-  const startPlayback = useCallback((audio: HTMLAudioElement) => {
-    if (sourceFailedRef.current) return
+  const startPlayback = useCallback(
+    (audio: HTMLAudioElement) => {
+      if (sourceFailedRef.current) return
 
-    pendingCompletionRef.current = null
-    const attempt = Symbol()
-    playAttemptRef.current = attempt
-    // Invoke play in the calling stack so trusted input can authorize it.
-    void audio.play().catch((error: unknown) => {
-      if (audioRef.current !== audio || playAttemptRef.current !== attempt) return
-      playAttemptRef.current = null
-      const unsupported = error instanceof DOMException && error.name === "NotSupportedError"
-      sourceFailedRef.current = unsupported || audio.error !== null
-      audio.pause()
-      setStatus(sourceFailedRef.current ? "error" : "paused")
-    })
-  }, [])
+      pendingCompletionRef.current = null
+      const attempt = Symbol()
+      playAttemptRef.current = attempt
+      // Invoke play in the calling stack so trusted input can authorize it.
+      void audio.play().catch((error: unknown) => {
+        if (audioRef.current !== audio || playAttemptRef.current !== attempt) return
+        playAttemptRef.current = null
+        const unsupported = error instanceof DOMException && error.name === "NotSupportedError"
+        sourceFailedRef.current = unsupported || audio.error !== null
+        const aborted = error instanceof DOMException && error.name === "AbortError"
+        if (src && (sourceFailedRef.current || !aborted)) {
+          setIssue({ src, kind: sourceFailedRef.current ? "source" : "retryable" })
+        }
+        audio.pause()
+        setStatus(sourceFailedRef.current ? "error" : "paused")
+      })
+    },
+    [src],
+  )
 
   // Creates (and fully tears down) the one `Audio` instance whenever `src`
   // itself changes — not whenever `volume` changes, which is its own
@@ -209,6 +218,7 @@ export function usePlayerAudio(src: string | undefined): UsePlayerAudioResult {
   useEffect(() => {
     setCurrentTime(0)
     setDuration(0)
+    setIssue(null)
     sourceFailedRef.current = false
 
     if (!src) {
@@ -249,7 +259,9 @@ export function usePlayerAudio(src: string | undefined): UsePlayerAudioResult {
       setStatus("pending")
     }
     const handlePlaying = () => {
-      if (canPlay() && hasFutureData()) setStatus("playing")
+      if (!canPlay() || !hasFutureData()) return
+      setIssue(null)
+      setStatus("playing")
     }
     const handleWaiting = () => {
       if (!canPlay() || hasFutureData()) return
@@ -276,6 +288,7 @@ export function usePlayerAudio(src: string | undefined): UsePlayerAudioResult {
       playAttemptRef.current = null
       pendingCompletionRef.current = null
       sourceFailedRef.current = true
+      setIssue({ src, kind: "source" })
       setStatus("error")
     }
 
@@ -385,6 +398,7 @@ export function usePlayerAudio(src: string | undefined): UsePlayerAudioResult {
 
   return {
     status,
+    playbackIssue: !src ? "source" : issue?.src === src ? issue.kind : null,
     completion,
     consumeCompletion,
     invalidateCompletion,

@@ -75,6 +75,7 @@ class TestAudio extends EventTarget {
   ended = false
   readyState = TestAudio.HAVE_FUTURE_DATA
   currentTime = 0
+  error: MediaError | null = null
   volume = 1
 
   constructor(public src = "") {
@@ -194,6 +195,15 @@ function mountPlayer(initialMood: MoodId = "happy") {
         ? status.props
         : undefined
     },
+    get playbackStatus() {
+      const main = findProps<{ children: ReactNode }>(tree, "main")
+      const container = Children.toArray(main?.children)[2]
+      const status = findProps<{ role: string; className: string; children: ReactNode }>(
+        container,
+        "p",
+      )
+      return status
+    },
     setMood(next: MoodId) {
       mood = next
       dirty = true
@@ -236,6 +246,79 @@ it("announces gesture failure after the switch turns off and clears the message 
   player.gestureTrigger.onGesturesChange(true)
   player.setGestureStatus("starting")
   expect(player.announcement?.children).toBe("")
+})
+
+it("announces a retryable playback rejection and clears it on successful same-source retry", async () => {
+  const player = mountPlayer()
+  const { media } = player
+  expect(player.playbackStatus).toMatchObject({ role: "status", children: "" })
+  vi.spyOn(media, "play").mockRejectedValueOnce(new DOMException("", "NotAllowedError"))
+  player.controls.onTogglePlay()
+  await Promise.resolve()
+  player.flush()
+  expect(player.playbackStatus).toMatchObject({
+    role: "status",
+    children: copy.player.playbackRetry,
+  })
+  expect(player.playbackStatus?.className).not.toBe("sr-only")
+  expect(player.controls.playDisabled).toBe(false)
+
+  player.controls.onTogglePlay()
+  media.dispatchEvent(new Event("playing"))
+  player.flush()
+  expect(player.media).toBe(media)
+  expect(player.playbackStatus).toMatchObject({ role: "status", children: "" })
+})
+
+it("keeps source and gesture errors independent and clears the source error when changing tracks", () => {
+  const player = mountPlayer()
+  player.gestureTrigger.onGesturesChange(true)
+  player.setGestureStatus("denied")
+  player.media.dispatchEvent(new Event("error"))
+  player.flush()
+  expect(player.playbackStatus).toMatchObject({
+    role: "status",
+    children: copy.player.playbackUnavailable,
+  })
+  expect(player.playbackStatus?.className).not.toBe("sr-only")
+  expect(player.controls.playDisabled).toBe(true)
+
+  player.gestureTrigger.onGesturesChange(true)
+  player.setGestureStatus("starting")
+  expect(player.announcement?.children).toBe("")
+  expect(player.playbackStatus?.children).toBe(copy.player.playbackUnavailable)
+
+  player.setGestureStatus("denied")
+  player.controls.onNext?.()
+  player.flush()
+  expect(player.controls.playDisabled).toBe(false)
+  expect(player.playbackStatus?.children).toBe("")
+  expect(player.announcement?.children).toBe(copy.player.gestures.activationFailed)
+})
+
+it("does not announce aborted or obsolete playback attempts", async () => {
+  const player = mountPlayer()
+  vi.spyOn(player.media, "play").mockRejectedValueOnce(new DOMException("", "AbortError"))
+  player.controls.onTogglePlay()
+  await Promise.resolve()
+  player.flush()
+  expect(player.playbackStatus?.children).toBe("")
+
+  let reject!: (reason: DOMException) => void
+  vi.spyOn(player.media, "play").mockImplementationOnce(
+    () =>
+      new Promise<void>((_, rejectAttempt) => {
+        reject = rejectAttempt
+      }),
+  )
+  player.controls.onTogglePlay()
+  player.controls.onNext?.()
+  player.flush()
+  reject(new DOMException("", "NotAllowedError"))
+  await Promise.resolve()
+  player.flush()
+  expect(player.controls.playDisabled).toBe(false)
+  expect(player.playbackStatus?.children).toBe("")
 })
 
 it.each([false, true])(
