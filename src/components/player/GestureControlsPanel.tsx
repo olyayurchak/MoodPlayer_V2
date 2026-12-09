@@ -176,9 +176,7 @@ export default function GestureControlsPanel({
       const left = isOnActive
         ? -TOGGLE_BORDER_WIDTH
         : buttonBox.left - groupBox.left - TOGGLE_BORDER_WIDTH
-      const width = isOnActive
-        ? buttonBox.right - groupBox.left
-        : groupBox.right - buttonBox.left
+      const width = isOnActive ? buttonBox.right - groupBox.left : groupBox.right - buttonBox.left
       setIndicatorRect({ left, width })
     }
     measure()
@@ -204,7 +202,10 @@ export default function GestureControlsPanel({
     "open-palm": { caption: t.player.gestures.openPalm, action: t.player.gestures.actionPlay },
     "closed-fist": { caption: t.player.gestures.closedFist, action: t.player.gestures.actionPause },
     "thumb-up": { caption: t.player.gestures.thumbUp, action: t.player.gestures.actionNext },
-    "thumb-down": { caption: t.player.gestures.thumbDown, action: t.player.gestures.actionPrevious },
+    "thumb-down": {
+      caption: t.player.gestures.thumbDown,
+      action: t.player.gestures.actionPrevious,
+    },
   }
 
   if (variant === "rail") {
@@ -214,7 +215,10 @@ export default function GestureControlsPanel({
         aria-labelledby={railHeadingId}
         className="flex size-full flex-col items-center gap-[20px] rounded-[24px] bg-[rgba(255,255,255,0.08)] px-[8px] py-[20px] backdrop-blur-[20px]"
       >
-        <p id={railHeadingId} className="text-center text-[18px] font-medium leading-[1.25] text-white">
+        <p
+          id={railHeadingId}
+          className="text-center text-[18px] font-medium leading-[1.25] text-white"
+        >
           {t.player.gestures.heading}
         </p>
 
@@ -232,11 +236,17 @@ export default function GestureControlsPanel({
             aria-checked={isEnabled}
             aria-labelledby={railHeadingId}
             onClick={() => setIsEnabled((on) => !on)}
-            style={isEnabled && palette ? { backgroundImage: spectrumGradient(palette, 1, 90) } : undefined}
+            style={
+              isEnabled && palette
+                ? { backgroundImage: spectrumGradient(palette, 1, 90) }
+                : undefined
+            }
             className={`relative h-[40px] w-[80px] shrink-0 rounded-pill border-[1.5px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
               isEnabled
                 ? `border-transparent bg-origin-border shadow-[0px_12px_24px_0px_rgba(255,255,255,0.08)] ${
-                    palette ? "" : "bg-linear-to-r from-cta-button-from via-cta-button-via to-cta-button-to"
+                    palette
+                      ? ""
+                      : "bg-linear-to-r from-cta-button-from via-cta-button-via to-cta-button-to"
                   }`
                 : "border-[rgba(255,255,255,0.25)] bg-[rgba(255,255,255,0.08)]"
             }`}
@@ -257,13 +267,18 @@ export default function GestureControlsPanel({
           {GESTURE_ENTRIES.map((entry) => {
             const labels = gestureLabels[entry.id]
             return (
-              <li key={entry.id} className="flex w-full flex-col items-center gap-[4px] text-center">
+              <li
+                key={entry.id}
+                className="flex w-full flex-col items-center gap-[4px] text-center"
+              >
                 <img
                   src={entry.icon}
                   alt=""
                   className={`size-[32px] shrink-0 object-cover opacity-60 ${entry.flipVertical ? "-scale-y-100" : ""}`}
                 />
-                <p className="text-[10px] font-light leading-[1.2] text-[#cfcfcf]">{labels.caption}</p>
+                <p className="text-[10px] font-light leading-[1.2] text-[#cfcfcf]">
+                  {labels.caption}
+                </p>
                 <p className="text-[12px] font-medium leading-[1.2] text-white">{labels.action}</p>
               </li>
             )

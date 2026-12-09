@@ -24,6 +24,8 @@ import type { MoodId } from "./moods"
  * None are derived, rounded, or invented.
  */
 export type PlayerMoodAccent = {
+  /** Optional Play and Pause glyph color for contrast against the transport gradient. */
+  transportGlyphColor?: string
   /** The artwork panel's ambient glow color (`box-shadow`, replacing this
    *  screen's universal `ARTWORK_GLOW_STYLE`) — each breakpoint's own
    *  accent color (Mobile `289:8617`, Desktop `284:3612`) at 40% alpha.
@@ -110,6 +112,7 @@ export type PlayerMoodAccent = {
 
 export const PLAYER_MOOD_ACCENTS: Partial<Record<MoodId, PlayerMoodAccent>> = {
   happy: {
+    transportGlyphColor: "#562436",
     artworkGlowMobile: "rgba(241,142,76,0.4)",
     artworkGlowDesktop: "rgba(241,160,78,0.4)",
     accentSecondaryTint: "rgba(241,142,76,0.1)",
@@ -325,7 +328,9 @@ export const PLAYER_SPECTRUM: Record<MoodId, MoodSpectrum> = {
  *  artwork / selected-state edges) without changing the hues. */
 export function spectrumGradient(spectrum: MoodSpectrum, strength = 1, angle = 105) {
   const stop = (color: string) =>
-    strength >= 1 ? color : `color-mix(in oklab, ${color} ${Math.round(strength * 100)}%, transparent)`
+    strength >= 1
+      ? color
+      : `color-mix(in oklab, ${color} ${Math.round(strength * 100)}%, transparent)`
   return `linear-gradient(${angle}deg in oklab, ${stop(spectrum.start)} 0%, ${stop(spectrum.mid)} 50%, ${stop(spectrum.end)} 100%)`
 }
 

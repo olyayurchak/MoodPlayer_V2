@@ -40,7 +40,7 @@ const GlassOrbCanvas = lazy(() => {
  * `MoodBubbleCluster`, `MoodBubble`, `GlowDebugPanel`) are no longer
  * mounted on this screen but are left in place.
  */
-export default function IntroScreen({ onCtaClick }: { onCtaClick?: () => void }) {
+export default function IntroScreen({ onCtaClick }: { onCtaClick?: () => boolean }) {
   const activatingRef = useRef(false)
   const onCtaClickRef = useRef(onCtaClick)
   useEffect(() => {
@@ -53,22 +53,24 @@ export default function IntroScreen({ onCtaClick }: { onCtaClick?: () => void })
   // Observe the import already started by the lazy render.
   useEffect(() => {
     let active = true
-    void glassOrbModule?.then(() => {
-      if (active && !activatingRef.current) void preloadVibeResultVideo()
-    }, () => {
-      // The lazy component handles import failures.
-    })
+    void glassOrbModule?.then(
+      () => {
+        if (active && !activatingRef.current) void preloadVibeResultVideo()
+      },
+      () => {
+        // The lazy component handles import failures.
+      },
+    )
     return () => {
       active = false
     }
   }, [])
 
   const handleCtaClick = useCallback(() => {
-    if (!onCtaClickRef.current) return
     if (activatingRef.current) return
+    if (!onCtaClickRef.current?.()) return
     activatingRef.current = true
     setIsActivating(true)
-    onCtaClickRef.current()
   }, [])
 
   return (

@@ -118,6 +118,8 @@ export type Copy = {
    *  smallest mechanism that covers this one case — no interpolation
    *  library added for a single call site. */
   player: {
+    playbackRetry: string
+    playbackUnavailable: string
     upNextHeading: string
     /** Desktop Player utility rail's mood card heading (Figma node
      *  `549:1378`, "Choose Vibe"). */
@@ -168,6 +170,7 @@ export type Copy = {
     }
     gestures: {
       heading: string
+      activationFailed: string
       on: string
       off: string
       openPalm: string
@@ -232,7 +235,8 @@ export const copy: Copy = {
     errorDeniedSubtitle:
       "MoodPlayer needs camera access to scan your facial cues. Enable camera access in your browser settings, then try again.",
     errorUnavailableHeading: "Camera unavailable",
-    errorUnavailableSubtitle: "We couldn't access your camera. Check that it's available and try again.",
+    errorUnavailableSubtitle:
+      "We couldn't access your camera. Check that it's available and try again.",
     errorMediaPipeHeading: "Face analysis unavailable",
     errorMediaPipeSubtitle: "We couldn't start facial analysis. Try again to restart the scan.",
     tryAgainLabel: "Try Again",
@@ -258,15 +262,19 @@ export const copy: Copy = {
         // starting the second. Melancholic's own "and a moody visual..."
         // wraps fine as-is (its "a" already lands mid-line, glued to
         // "moody"), so only this one description needed the fix.
-        description: "Energetic rhythms, cheerful melodies, and a bright interface with lively effects.",
+        description:
+          "Energetic rhythms, cheerful melodies, and a bright interface with lively effects.",
       },
       melancholic: {
         name: "Melancholic",
-        description: "Slow tempos, introspective tones, and a moody visual palette for reflective moments.",
+        description:
+          "Slow tempos, introspective tones, and a moody visual palette for reflective moments.",
       },
     },
   },
   player: {
+    playbackRetry: "Playback couldn’t start. Press Play to try again.",
+    playbackUnavailable: "This track is unavailable. Try another track.",
     upNextHeading: "Up next",
     chooseVibeHeading: "Choose Vibe",
     upNextSubtitle: (moodName) => `from the “${moodName}” playlist`,
@@ -290,6 +298,8 @@ export const copy: Copy = {
     },
     gestures: {
       heading: "Gesture controls",
+      activationFailed:
+        "Could not turn on gesture controls. You can still use the player controls.",
       on: "On",
       off: "Off",
       openPalm: "Open palm",

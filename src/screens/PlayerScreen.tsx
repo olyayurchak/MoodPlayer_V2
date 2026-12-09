@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useState } from "react"
 import { GESTURE_FAILURE_STATUSES, useGestureControls } from "../gestures/useGestureControls"
 import type { GestureAction } from "../gestures/gestureConfig"
 import AppBackground from "../components/AppBackground"
@@ -13,8 +13,17 @@ import MobilePlayerTriggers from "../components/player/MobilePlayerTriggers"
 import { copy as t } from "../content/copy"
 import type { MoodId } from "../data/moods"
 import { ARTWORK_POSITION_DEFAULT, playlistForMood } from "../data/playerTrack"
-import { PLAYER_MOOD_ACCENTS, PLAYER_SPECTRUM, PLAY_LIQUID, liquidVars } from "../data/playerMoodAccent"
-import { canSetMediaElementVolume, formatPlaybackTime, usePlayerAudio } from "../hooks/usePlayerAudio"
+import {
+  PLAYER_MOOD_ACCENTS,
+  PLAYER_SPECTRUM,
+  PLAY_LIQUID,
+  liquidVars,
+} from "../data/playerMoodAccent"
+import {
+  canSetMediaElementVolume,
+  formatPlaybackTime,
+  usePlayerAudio,
+} from "../hooks/usePlayerAudio"
 import { useWaveformAnalyser } from "../hooks/useWaveformAnalyser"
 
 /** Previous's own "restart vs. actually go back" threshold, per this
@@ -25,6 +34,11 @@ import { useWaveformAnalyser } from "../hooks/useWaveformAnalyser"
  *  over"). Below/at this threshold (and only if an earlier track exists),
  *  Previous switches back instead. */
 const PREVIOUS_RESTART_THRESHOLD_SECONDS = 3
+
+function nextOrderedTrackIndex(currentIndex: number, trackCount: number, repeat: boolean) {
+  if (currentIndex < trackCount - 1) return currentIndex + 1
+  return repeat ? 0 : null
+}
 
 /**
  * The upcoming shuffled order for a `trackCount`-long playlist (Fisher–
@@ -38,7 +52,11 @@ const PREVIOUS_RESTART_THRESHOLD_SECONDS = 3
  *   track, with the current one swapped out of first place when there's
  *   an alternative, so it isn't immediately replayed.
  */
-function buildShuffleQueue(trackCount: number, currentIndex: number, mode: "rest" | "newCycle"): number[] {
+function buildShuffleQueue(
+  trackCount: number,
+  currentIndex: number,
+  mode: "rest" | "newCycle",
+): number[] {
   const indices = Array.from({ length: trackCount }, (_, index) => index).filter(
     (index) => mode === "newCycle" || index !== currentIndex,
   )
@@ -113,13 +131,13 @@ type PlayerScreenProps = {
  * established. Layout, spacing, dimensions, and composition hierarchy
  * *do* come from those two frames.
  *
- * Two independent trees (`lg:hidden` / `hidden lg:flex`), not one tree with
- * `lg:` variants throughout — necessary here (unlike `VibeResultScreen`'s
+ * Two independent trees (`player-wide:hidden` / `hidden player-wide:flex`), not one tree with
+ * `player-wide:` variants throughout — necessary here (unlike `VibeResultScreen`'s
  * single responsive tree) because Mobile and Desktop don't just resize the
  * same elements, they *reorder* them: Desktop's header is one row (logo |
  * mood selector | language), while Mobile splits that into two stacked
  * rows (logo+language, then the mood selector on its own) per this task's
- * own explicit required Mobile order. A single `lg:`-varianted tree can't
+ * own explicit required Mobile order. A single `player-wide:`-varianted tree can't
  * express "same three groups, different row structure" without duplicating
  * most of the markup anyway, so this follows `CameraPermissionVisual.tsx`'s
  * own established precedent for exactly this situation instead. Up Next
@@ -145,6 +163,7 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
   // switch and the mobile Gesture Controls popover's switch, and the one
   // input that starts/stops real recognition (`useGestureControls` below).
   const [gesturesOn, setGesturesOn] = useState(false)
+  const [gestureActivationFailed, setGestureActivationFailed] = useState(false)
 
   useEffect(() => {
     setActiveMood(mood)
@@ -228,9 +247,24 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
   // see that hook's own `wasPlayingRef` for how it resumes playback
   // across that recreation when the previous track was playing.
   const audio = usePlayerAudio(currentTrack.audioSrc)
+  const { completion, consumeCompletion, invalidateCompletion, resumeOnNextTrack } = audio
+  // Prop-driven mood changes also revoke completion ownership before passive effects.
+  useLayoutEffect(() => invalidateCompletion(), [mood, activeMood, invalidateCompletion])
+
+  const handleMoodSelect = (nextMood: MoodId) => {
+    if (nextMood !== activeMood) invalidateCompletion()
+    setActiveMood(nextMood)
+  }
   const [elementVolumeWorks] = useState(canSetMediaElementVolume)
   const isPlaying = audio.status === "playing"
+  const showPause = isPlaying || audio.status === "pending" || audio.status === "buffering"
   const playDisabled = audio.status === "error"
+  const playbackMessage =
+    audio.playbackIssue === "retryable"
+      ? t.player.playbackRetry
+      : audio.playbackIssue === "source"
+        ? t.player.playbackUnavailable
+        : ""
 
   // Live `prefers-reduced-motion`, re-checked on the OS setting's own
   // `change` event (unlike `useFadeTransition.ts`'s one-shot check at the
@@ -252,6 +286,7 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
   // instance lives here, alongside `usePlayerAudio` itself.
   const waveformAnalyser = useWaveformAnalyser({
     getAudioElement: audio.getAudioElement,
+    hasPlaybackIntent: audio.hasPlaybackIntent,
     src: currentTrack.audioSrc,
     isPlaying,
     barCount: BAR_COUNT,
@@ -269,24 +304,23 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
   // reasoning); it never affects whether playback itself starts, only
   // whether the waveform's own analyser is wired up to see it.
   const handleTogglePlay = () => {
-    waveformAnalyser.ensureStarted()
+    if (!audio.hasPlaybackIntent())
+      waveformAnalyser.ensureStarted(navigator.userActivation?.isActive === true)
     audio.toggle()
   }
 
   // Gesture Controls — recognition lives in `useGestureControls`; this
   // screen only maps each action onto its existing playback calls. Neither
-  // is a toggle: open palm only plays (no-op if already playing), closed
-  // fist only pauses (no-op if already paused). Thumb up / thumb down are
+  // is a toggle: open palm requests playback and closed fist cancels that
+  // intent, including during startup and buffering. Thumb up / thumb down are
   // exactly the Next / Previous buttons (`handleNext` / `handlePrevious`,
   // below): same Repeat boundary, same shuffle queue and history, same
   // restart threshold, same "keeps playing / stays paused" behavior.
-  const isPlayingRef = useRef(isPlaying)
-  isPlayingRef.current = isPlaying
   const handleGestureAction = (action: GestureAction) => {
-    if (action === "play" && !isPlayingRef.current && audio.status !== "error") {
+    if (action === "play" && !audio.hasPlaybackIntent() && !playDisabled) {
       waveformAnalyser.ensureStarted()
       audio.play()
-    } else if (action === "pause" && isPlayingRef.current) {
+    } else if (action === "pause" && audio.hasPlaybackIntent()) {
       audio.pause()
     } else if (action === "next") {
       handleNext()
@@ -299,7 +333,12 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
   // stopped, so the switch returns to Off rather than claiming it's on.
   // Manual controls are unaffected either way.
   useEffect(() => {
-    if (GESTURE_FAILURE_STATUSES.includes(gestureControls.status)) setGesturesOn(false)
+    if (GESTURE_FAILURE_STATUSES.includes(gestureControls.status)) {
+      setGestureActivationFailed(true)
+      setGesturesOn(false)
+    } else if (gestureControls.status === "starting" || gestureControls.status === "active") {
+      setGestureActivationFailed(false)
+    }
   }, [gestureControls.status])
   // `0–100` for `PlayerControls`' own existing slider range — converted
   // here, at the one boundary between this screen and the `0–1` range
@@ -315,7 +354,8 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
   // where practical" requirement.
   const waveformProgress = audio.duration > 0 ? audio.currentTime / audio.duration : 0
   const elapsedLabel = formatPlaybackTime(audio.currentTime)
-  const durationLabel = audio.duration > 0 ? formatPlaybackTime(audio.duration) : currentTrack.durationLabel
+  const durationLabel =
+    audio.duration > 0 ? formatPlaybackTime(audio.duration) : currentTrack.durationLabel
 
   // Shared by the Next button and the real end-of-track auto-advance
   // (below) — the one place shuffled navigation actually happens, so
@@ -325,24 +365,27 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
   // playback to continue regardless of the real element's own paused
   // state); the Next *button* always passes `false`, preserving this
   // screen's existing "Next while paused stays paused" behavior exactly.
-  const advanceShuffled = (forceResume: boolean) => {
-    let queue = shuffleQueue
-    if (queue.length === 0) {
-      // This shuffled cycle just ran out. With Repeat off, that's this
-      // feature's own explicit "existing end-of-playlist behavior" — do
-      // nothing, the same as Next already no-ops on the final track in
-      // normal order. With Repeat on, start a brand new valid shuffled
-      // cycle (excluding an immediate repeat of the track that just
-      // finished the previous one) rather than stopping.
-      if (!isRepeatOn) return
-      queue = buildShuffleQueue(tracks.length, currentTrackIndex, "newCycle")
-    }
-    const [nextIndex, ...rest] = queue
-    setShuffleHistory((history) => [...history, currentTrackIndex])
-    setShuffleQueue(rest)
-    if (forceResume) audio.resumeOnNextTrack()
-    setCurrentTrackIndex(nextIndex)
-  }
+  const advanceShuffled = useCallback(
+    (forceResume: boolean) => {
+      let queue = shuffleQueue
+      if (queue.length === 0) {
+        // This shuffled cycle just ran out. With Repeat off, that's this
+        // feature's own explicit "existing end-of-playlist behavior" — do
+        // nothing, the same as Next already no-ops on the final track in
+        // normal order. With Repeat on, start a brand new valid shuffled
+        // cycle (excluding an immediate repeat of the track that just
+        // finished the previous one) rather than stopping.
+        if (!isRepeatOn) return
+        queue = buildShuffleQueue(tracks.length, currentTrackIndex, "newCycle")
+      }
+      const [nextIndex, ...rest] = queue
+      setShuffleHistory((history) => [...history, currentTrackIndex])
+      setShuffleQueue(rest)
+      if (forceResume) resumeOnNextTrack()
+      setCurrentTrackIndex(nextIndex)
+    },
+    [shuffleQueue, isRepeatOn, tracks.length, currentTrackIndex, resumeOnNextTrack],
+  )
 
   // Next: shuffled order while Shuffle is on (`advanceShuffled`, above);
   // otherwise normal order, which stops at the last track — only Repeat
@@ -352,15 +395,14 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
   // *previous* track was actually playing, and stays paused otherwise —
   // this handler only ever needs to move the index.
   const handleNext = () => {
+    invalidateCompletion()
     if (isShuffleOn) {
       advanceShuffled(false)
       return
     }
-    if (isLastTrack) {
-      if (isRepeatOn) setCurrentTrackIndex(0)
-      return
-    }
-    setCurrentTrackIndex((index) => index + 1)
+    setCurrentTrackIndex(
+      (index) => nextOrderedTrackIndex(index, tracks.length, isRepeatOn) ?? index,
+    )
   }
 
   // Previous: a 3-second threshold still decides "restart the current
@@ -379,6 +421,7 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
   // (or stay paused) without ever pausing/reloading the element that
   // logic would otherwise trigger.
   const handlePrevious = () => {
+    invalidateCompletion()
     if (audio.currentTime > PREVIOUS_RESTART_THRESHOLD_SECONDS) {
       audio.seekTo(0)
       return
@@ -401,6 +444,19 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
     setCurrentTrackIndex((index) => index - 1)
   }
 
+  const recoverBeforeTrackNavigation = () => {
+    if (audio.hasPlaybackIntent())
+      waveformAnalyser.resumeExisting(navigator.userActivation?.isActive === true)
+  }
+  const handleTransportNext = () => {
+    recoverBeforeTrackNavigation()
+    handleNext()
+  }
+  const handleTransportPrevious = () => {
+    recoverBeforeTrackNavigation()
+    handlePrevious()
+  }
+
   // Previous is disabled/no-op only within its own first
   // `PREVIOUS_RESTART_THRESHOLD_SECONDS` — past that threshold it always
   // has *something* to do (restart), even on the first track/with no
@@ -417,7 +473,9 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
   // cycle that's run out with Repeat off. Repeat being on always gives
   // Next something to do (wrap, or start a fresh shuffled cycle), so it
   // never disables Next in either mode.
-  const nextDisabled = isShuffleOn ? shuffleQueue.length === 0 && !isRepeatOn : isLastTrack && !isRepeatOn
+  const nextDisabled = isShuffleOn
+    ? shuffleQueue.length === 0 && !isRepeatOn
+    : isLastTrack && !isRepeatOn
 
   // Shuffle toggling seeds a fresh shuffled cycle (excluding an immediate
   // repeat of whatever's currently playing) and clears playback history —
@@ -438,50 +496,28 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
   }
   const handleToggleRepeat = () => setIsRepeatOn((on) => !on)
 
-  // The real `<audio>` element's own `"ended"` event, surfaced here as
-  // `audio.status === "ended"` — this is genuinely new: before Shuffle/
-  // Repeat, nothing in this screen ever reacted to a track actually
-  // finishing (the hook only recorded the state; Next/Previous were the
-  // only things that ever moved `currentTrackIndex`). Repeat's "continue
-  // from the start"/"start another shuffled cycle" behavior has nothing
-  // to hook into without this, so it's added here rather than inside
-  // `usePlayerAudio` itself, reusing this same screen's own navigation
-  // logic (`advanceShuffled`/the normal-order branch below) instead of a
-  // second, separate implementation.
-  //
-  // `handledEndedRef` guards against acting on the same "ended" occurrence
-  // more than once: advancing here changes `currentTrackIndex`/
-  // `shuffleQueue`, both of which this effect also depends on — so React
-  // re-evaluates this effect on the very next render *before*
-  // `usePlayerAudio`'s own `[src]` effect has had a chance to move
-  // `status` away from `"ended"` (that only happens once the new
-  // `Audio(src)` element is actually constructed, a render later). Without
-  // this guard that intermediate re-run would see `status` still
-  // `"ended"` and advance a *second* time off the same event.
-  const handledEndedRef = useRef(false)
+  // A completion can be revoked by a newer selection before this effect runs.
   useEffect(() => {
-    if (audio.status !== "ended") {
-      handledEndedRef.current = false
-      return
-    }
-    if (handledEndedRef.current) return
-    handledEndedRef.current = true
+    if (completion === null || !consumeCompletion(completion)) return
 
     if (isShuffleOn) {
       advanceShuffled(true)
       return
     }
-    if (isLastTrack) {
-      if (isRepeatOn) {
-        audio.resumeOnNextTrack()
-        setCurrentTrackIndex(0)
-      }
-      // Repeat off: retain the existing end-of-playlist behavior — stop.
-      return
-    }
-    audio.resumeOnNextTrack()
-    setCurrentTrackIndex((index) => index + 1)
-  }, [audio.status, audio.resumeOnNextTrack, isShuffleOn, isRepeatOn, isLastTrack, currentTrackIndex, shuffleQueue])
+    const nextIndex = nextOrderedTrackIndex(currentTrackIndex, tracks.length, isRepeatOn)
+    if (nextIndex === null) return
+    resumeOnNextTrack()
+    setCurrentTrackIndex(nextIndex)
+  }, [
+    completion,
+    consumeCompletion,
+    isShuffleOn,
+    advanceShuffled,
+    currentTrackIndex,
+    tracks.length,
+    isRepeatOn,
+    resumeOnNextTrack,
+  ])
 
   // The one track-selection handler for both Up Next lists (Desktop
   // `UpNextPanel` and Mobile `MobileUpNextSheet`, via `onSelectTrack`) —
@@ -490,19 +526,20 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
   // Next/Previous already drive — selecting a track is nothing more than
   // moving that same index directly instead of by ±1.
   const selectTrack = (trackId: string) => {
+    const index = tracks.findIndex((track) => track.id === trackId)
+    if (index === -1) return
+    invalidateCompletion()
     // Picking a row is a deliberate "play this song" action, so it always
     // plays (Next/Previous instead keep whatever play/pause state was
     // already there). `ensureStarted` runs inside this same click, like
     // Play's own handler, so the waveform analyser can start.
-    waveformAnalyser.ensureStarted()
+    waveformAnalyser.ensureStarted(navigator.userActivation?.isActive === true)
     if (trackId === currentTrack.id) {
       // Already the current track: no reload, no history entry — just
       // make sure it's playing.
-      if (!isPlaying) audio.play()
+      if (!audio.hasPlaybackIntent()) audio.play()
       return
     }
-    const index = tracks.findIndex((track) => track.id === trackId)
-    if (index === -1) return
     // While Shuffle is on, record where playback actually came from
     // (matching every other navigation path — Next, Previous, and the
     // auto-advance-on-`ended` effect above — per this feature's own
@@ -538,10 +575,25 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
     // The top padding adds the top safe-area inset (notch / status area;
     // 0 where there is none). Desktop keeps its centered 1024px-minimum
     // frame and plain 24px padding.
-    <main className="relative flex min-h-[100svh] items-start justify-center overflow-hidden bg-bg-base p-[24px] pt-[calc(24px_+_env(safe-area-inset-top))] lg:min-h-[max(100dvh,var(--spacing-frame-h-lg))] lg:items-center lg:pt-[24px]">
-      <AppBackground mobileGlows={accent?.backgroundGlows.mobile} desktopGlows={accent?.backgroundGlows.desktop} />
-      <div className="relative flex w-full max-w-[382px] flex-col gap-[24px] rounded-[24px] backdrop-blur-[20px] lg:max-w-[1242px] lg:gap-[64px] lg:border-[1.5px] lg:border-[rgba(255,255,255,0.12)] lg:bg-[rgba(118,118,118,0.08)] lg:p-[64px]">
-        {/* ---------- Mobile (below `lg`) ---------- */}
+    <main className="relative flex min-h-[100svh] items-start justify-center overflow-hidden bg-bg-base p-[24px] pt-[calc(24px_+_env(safe-area-inset-top))] player-wide:min-h-[max(100dvh,var(--spacing-frame-h-lg))] player-wide:items-center player-wide:pt-[24px]">
+      <div role="status" className="sr-only">
+        {gestureActivationFailed ? t.player.gestures.activationFailed : ""}
+      </div>
+      <AppBackground
+        playerLayout
+        mobileGlows={accent?.backgroundGlows.mobile}
+        desktopGlows={accent?.backgroundGlows.desktop}
+      />
+      <div className="relative flex w-full max-w-[382px] flex-col gap-[24px] rounded-[24px] backdrop-blur-[20px] player-wide:max-w-[1242px] player-wide:gap-[64px] player-wide:border-[1.5px] player-wide:border-[rgba(255,255,255,0.12)] player-wide:bg-[rgba(118,118,118,0.08)] player-wide:p-[64px]">
+        <p
+          role="status"
+          className={
+            playbackMessage ? "text-center text-sm text-white player-wide:-mb-[48px]" : "sr-only"
+          }
+        >
+          {playbackMessage}
+        </p>
+        {/* ---------- Mobile (below `player-wide`) ---------- */}
         {/* Compact closed-state Player (mobile reference, first screen): logo,
             artwork, track info, waveform, transport + volume, then the vibe /
             gesture triggers, 16px apart. The Up Next sheet is `fixed` and
@@ -564,11 +616,13 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
             The bottom padding also adds the bottom safe-area inset, matching
             the sheet's own inset-aware peek. */}
         <div
-          className="flex w-full flex-col items-center gap-[16px] lg:hidden"
-          style={{ paddingBottom: `calc(${PEEK_HEIGHT_PX + 16 - 24}px + env(safe-area-inset-bottom))` }}
+          className="flex w-full flex-col items-center gap-[16px] player-wide:hidden"
+          style={{
+            paddingBottom: `calc(${PEEK_HEIGHT_PX + 16 - 24}px + env(safe-area-inset-bottom))`,
+          }}
         >
           <div className="flex w-full items-center justify-between">
-            <MoodPlayerLogo onClick={onLogoClick} accent={accent} liquid={liquid} />
+            <MoodPlayerLogo onClick={onLogoClick} accent={accent} liquid={liquid} playerLayout />
           </div>
 
           <div
@@ -584,7 +638,9 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
               src={currentTrack.artwork}
               alt=""
               className="absolute inset-0 size-full object-cover"
-              style={{ objectPosition: currentTrack.artworkPositionMobile ?? ARTWORK_POSITION_DEFAULT }}
+              style={{
+                objectPosition: currentTrack.artworkPositionMobile ?? ARTWORK_POSITION_DEFAULT,
+              }}
             />
             <span
               aria-hidden="true"
@@ -594,8 +650,16 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
           </div>
 
           <div className="flex w-full flex-col items-center gap-[8px] text-center tracking-[-0.2px]">
-            <p className="w-full truncate text-[24px] font-medium leading-[1.2] text-white">{currentTrack.title}</p>
-            <p className="w-full text-[16px] font-light leading-[1.4] text-[#cfcfcf]">{currentTrack.artist}</p>
+            <h1
+              data-screen-heading
+              tabIndex={-1}
+              className="w-full truncate text-[24px] font-medium leading-[1.2] text-white"
+            >
+              {currentTrack.title}
+            </h1>
+            <p className="w-full text-[16px] font-light leading-[1.4] text-[#cfcfcf]">
+              {currentTrack.artist}
+            </p>
           </div>
 
           <PlayerWaveform
@@ -613,14 +677,14 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
             accent={accent}
             spectrum={spectrum}
             liquid={liquid}
-            isPlaying={isPlaying}
+            isPlaying={showPause}
             onTogglePlay={handleTogglePlay}
             playDisabled={playDisabled}
             volume={volume}
             onVolumeChange={handleVolumeChange}
-            onPrevious={handlePrevious}
+            onPrevious={handleTransportPrevious}
             previousDisabled={previousDisabled}
-            onNext={handleNext}
+            onNext={handleTransportNext}
             nextDisabled={nextDisabled}
             isShuffleOn={isShuffleOn}
             onToggleShuffle={handleToggleShuffle}
@@ -630,7 +694,7 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
 
           <MobilePlayerTriggers
             activeMood={activeMood}
-            onMoodSelect={setActiveMood}
+            onMoodSelect={handleMoodSelect}
             gesturesOn={gesturesOn}
             onGesturesChange={setGesturesOn}
             palette={liquid}
@@ -646,7 +710,7 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
           />
         </div>
 
-        {/* ---------- Desktop (`lg` and up) ---------- */}
+        {/* ---------- Desktop (`player-wide` and up) ---------- */}
         {/* Figma node `549:1147`: header, then one 715px row of three zones —
             Now Playing (479px) · Up Next (479px) · utility rail (108px),
             24px apart (479 + 24 + 479 + 24 + 108 = this card's 1114px
@@ -654,9 +718,9 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
             previous Desktop layout used; only placement changed. The mood
             selector moved from the header into the rail's Choose Vibe card,
             and the gesture panel moved into the rail. */}
-        <div className="hidden w-full flex-col gap-[64px] lg:flex">
+        <div className="hidden w-full flex-col gap-[64px] player-wide:flex">
           <div className="flex w-full items-center justify-between">
-            <MoodPlayerLogo onClick={onLogoClick} accent={accent} liquid={liquid} />
+            <MoodPlayerLogo onClick={onLogoClick} accent={accent} liquid={liquid} playerLayout />
           </div>
 
           <div className="flex w-full items-start gap-[24px]">
@@ -667,13 +731,17 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
             <div className="flex w-[479px] shrink-0 flex-col gap-[31px]">
               <div
                 className="relative h-[342px] w-full shrink-0 overflow-hidden rounded-[24px]"
-                style={{ boxShadow: `0 0 20px 0 color-mix(in oklab, ${liquid.mid} 22%, transparent)` }}
+                style={{
+                  boxShadow: `0 0 20px 0 color-mix(in oklab, ${liquid.mid} 22%, transparent)`,
+                }}
               >
                 <img
                   src={currentTrack.artwork}
                   alt=""
                   className="absolute inset-0 size-full object-cover"
-                  style={{ objectPosition: currentTrack.artworkPositionDesktop ?? ARTWORK_POSITION_DEFAULT }}
+                  style={{
+                    objectPosition: currentTrack.artworkPositionDesktop ?? ARTWORK_POSITION_DEFAULT,
+                  }}
                 />
                 {/* Secondary tier of the desktop gradient hierarchy: a thin
                     1px edge in Play's palette (`.liquid-soft--ring`: 50%
@@ -689,8 +757,16 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
 
               <div className="flex w-full flex-col items-center">
                 <div className="flex w-full flex-col items-center gap-[12px] text-center tracking-[-0.2px]">
-                  <p className="w-full text-[36px] font-medium leading-[1.2] text-white">{currentTrack.title}</p>
-                  <p className="w-full text-[20px] font-light leading-[1.4] text-[#cfcfcf]">{currentTrack.artist}</p>
+                  <h1
+                    data-screen-heading
+                    tabIndex={-1}
+                    className="w-full text-[36px] font-medium leading-[1.2] text-white"
+                  >
+                    {currentTrack.title}
+                  </h1>
+                  <p className="w-full text-[20px] font-light leading-[1.4] text-[#cfcfcf]">
+                    {currentTrack.artist}
+                  </p>
                 </div>
 
                 <div className="mt-[36px] w-full">
@@ -712,14 +788,14 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
                     spectrum={spectrum}
                     liquid={liquid}
                     accent={accent}
-                    isPlaying={isPlaying}
+                    isPlaying={showPause}
                     onTogglePlay={handleTogglePlay}
                     playDisabled={playDisabled}
                     volume={volume}
                     onVolumeChange={handleVolumeChange}
-                    onPrevious={handlePrevious}
+                    onPrevious={handleTransportPrevious}
                     previousDisabled={previousDisabled}
-                    onNext={handleNext}
+                    onNext={handleTransportNext}
                     nextDisabled={nextDisabled}
                     isShuffleOn={isShuffleOn}
                     onToggleShuffle={handleToggleShuffle}
@@ -743,9 +819,14 @@ export default function PlayerScreen({ mood, onLogoClick }: PlayerScreenProps) {
             {/* C. Utility rail — Figma `549:1330`: Choose Vibe (108×172) and
                 Gesture Control (fills the rest), 12px apart. */}
             <div className="flex h-[715px] w-[108px] shrink-0 flex-col gap-[12px]">
-              <ChooseVibeCard activeMood={activeMood} onSelect={setActiveMood} accent={accent} />
+              <ChooseVibeCard activeMood={activeMood} onSelect={handleMoodSelect} accent={accent} />
               <div className="min-h-0 w-full flex-1">
-                <GestureControlsPanel variant="rail" palette={liquid} enabled={gesturesOn} onEnabledChange={setGesturesOn} />
+                <GestureControlsPanel
+                  variant="rail"
+                  palette={liquid}
+                  enabled={gesturesOn}
+                  onEnabledChange={setGesturesOn}
+                />
               </div>
             </div>
           </div>

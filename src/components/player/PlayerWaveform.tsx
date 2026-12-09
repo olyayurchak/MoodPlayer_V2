@@ -173,12 +173,11 @@ export const BAR_COUNT = 62
 const ARROW_KEY_SEEK_SECONDS = 5
 
 const BAR_HEIGHTS = [
-  0.337, 0.158, 0.37, 0.304, 0.174, 0.283, 0.653, 0.538, 0.321, 0.489, 0.315,
-  0.255, 0.202, 0.478, 0.299, 0.382, 0.305, 0.467, 0.217, 0.261, 0.571, 0.625,
-  0.158, 0.533, 0.886, 0.728, 0.81, 0.359, 0.289, 0.37, 0.217, 0.663, 0.207,
-  0.848, 0.946, 0.603, 0.745, 0.228, 0.19, 0.283, 0.304, 0.892, 0.43, 0.207,
-  0.217, 0.484, 0.278, 0.647, 0.462, 0.397, 0.533, 0.62, 0.598, 0.288, 0.391,
-  0.441, 0.571, 0.304, 0.343, 0.424, 0.234, 0.375,
+  0.337, 0.158, 0.37, 0.304, 0.174, 0.283, 0.653, 0.538, 0.321, 0.489, 0.315, 0.255, 0.202, 0.478,
+  0.299, 0.382, 0.305, 0.467, 0.217, 0.261, 0.571, 0.625, 0.158, 0.533, 0.886, 0.728, 0.81, 0.359,
+  0.289, 0.37, 0.217, 0.663, 0.207, 0.848, 0.946, 0.603, 0.745, 0.228, 0.19, 0.283, 0.304, 0.892,
+  0.43, 0.207, 0.217, 0.484, 0.278, 0.647, 0.462, 0.397, 0.533, 0.62, 0.598, 0.288, 0.391, 0.441,
+  0.571, 0.304, 0.343, 0.424, 0.234, 0.375,
 ]
 
 export default function PlayerWaveform({
@@ -303,11 +302,11 @@ export default function PlayerWaveform({
         onPointerDown={(event) => handlePointerSeek(event.clientX)}
         onKeyDown={handleKeyDown}
         // Mobile-only invisible hit-area growth (`before:-top-[1px]
-        // before:-bottom-[1px]`, reset to `0` at `lg:`) — takes this row's
+        // before:-bottom-[1px]`, reset to `0` at `player-wide:`) — takes this row's
         // real ~42px touch target to ~44px without changing its own
         // rendered height by a single pixel; see this file's own doc
         // comment above for why Desktop instead only gets `cursor-pointer`.
-        className="relative flex h-[42px] w-full cursor-pointer items-end justify-between gap-[3px] before:absolute before:inset-x-0 before:-top-[1px] before:-bottom-[1px] before:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white lg:before:top-0 lg:before:bottom-0"
+        className="relative flex h-[42px] w-full cursor-pointer items-end justify-between gap-[3px] before:absolute before:inset-x-0 before:-top-[1px] before:-bottom-[1px] before:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white player-wide:before:top-0 player-wide:before:bottom-0"
       >
         {BAR_HEIGHTS.slice(0, BAR_COUNT).map((height, index) => (
           <span
@@ -325,7 +324,9 @@ export default function PlayerWaveform({
             style={{
               height: `${Math.max(height * 100, 6)}%`,
               ...(index < playedBarCount && accent
-                ? { backgroundImage: `linear-gradient(180deg, ${accent.gradientFrom}, ${accent.gradientTo})` }
+                ? {
+                    backgroundImage: `linear-gradient(180deg, ${accent.gradientFrom}, ${accent.gradientTo})`,
+                  }
                 : null),
             }}
           />

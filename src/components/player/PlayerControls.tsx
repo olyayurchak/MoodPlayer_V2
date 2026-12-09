@@ -1,7 +1,14 @@
-import type { CSSProperties } from "react"
 import { liquidVars, type MoodSpectrum, type PlayerMoodAccent } from "../../data/playerMoodAccent"
 import { copy as t } from "../../content/copy"
-import { NextIcon, PauseGlyph, PlayGlyph, PreviousIcon, RepeatIcon, ShuffleIcon, VolumeIcon } from "./icons"
+import {
+  NextIcon,
+  PauseGlyph,
+  PlayGlyph,
+  PreviousIcon,
+  RepeatIcon,
+  ShuffleIcon,
+  VolumeIcon,
+} from "./icons"
 
 /** Existing approved accent used elsewhere for an active/highlighted
  *  gradient-adjacent state (`index.css`'s `.cta-border-svg__track`'s own
@@ -204,7 +211,7 @@ export default function PlayerControls({
           onClick={onToggleShuffle}
           aria-pressed={isShuffleOn}
           aria-label={t.player.controls.shuffle}
-          className={`${ICON_BUTTON_BASE} size-[44px] lg:size-[36px] ${isShuffleOn ? ACTIVE_ACCENT_CLASS : ""}`}
+          className={`${ICON_BUTTON_BASE} ${isWide ? "size-[36px]" : "size-[44px]"} ${isShuffleOn ? ACTIVE_ACCENT_CLASS : ""}`}
         >
           <ShuffleIcon size={20} />
         </button>
@@ -226,22 +233,24 @@ export default function PlayerControls({
             disabled={playDisabled}
             aria-pressed={isPlaying}
             aria-label={isPlaying ? t.player.controls.pause : t.player.controls.play}
-            style={
-              liquid
-                ? ({
-                    "--liquid-a": liquid.start,
-                    "--liquid-b": liquid.mid,
-                    "--liquid-c": liquid.end,
-                  } as CSSProperties)
-                : accent
-                  ? { backgroundImage: accent.gradient }
-                  : undefined
-            }
+            style={{
+              color: accent?.transportGlyphColor,
+              backgroundImage: liquid ? undefined : accent?.gradient,
+              ...(liquid && liquidVars(liquid)),
+            }}
             className={`flex size-[76px] items-center justify-center rounded-full text-white shadow-[0px_12px_24px_0px_rgba(255,255,255,0.08)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
-              liquid ? "play-liquid" : accent ? "" : "bg-linear-to-r from-cta-button-from via-cta-button-via to-cta-button-to"
+              liquid
+                ? "play-liquid"
+                : accent
+                  ? ""
+                  : "bg-linear-to-r from-cta-button-from via-cta-button-via to-cta-button-to"
             }`}
           >
-            {isPlaying ? <PauseGlyph size={28} /> : <PlayGlyph size={28} className="-translate-x-[1px]" />}
+            {isPlaying ? (
+              <PauseGlyph size={28} />
+            ) : (
+              <PlayGlyph size={28} className="-translate-x-[1px]" />
+            )}
           </button>
 
           <button
@@ -260,7 +269,7 @@ export default function PlayerControls({
           onClick={onToggleRepeat}
           aria-pressed={isRepeatOn}
           aria-label={t.player.controls.repeat}
-          className={`${ICON_BUTTON_BASE} size-[44px] lg:size-[36px] ${isRepeatOn ? ACTIVE_ACCENT_CLASS : ""}`}
+          className={`${ICON_BUTTON_BASE} ${isWide ? "size-[36px]" : "size-[44px]"} ${isRepeatOn ? ACTIVE_ACCENT_CLASS : ""}`}
         >
           <RepeatIcon size={20} />
         </button>
@@ -328,15 +337,16 @@ export default function PlayerControls({
             aria-label={t.player.controls.volume}
             className={`relative ${
               liquid && !isWide ? "h-[44px] [&::-moz-range-track]:bg-transparent" : "h-[8px]"
-            } w-full appearance-none rounded-full outline-none [&::-webkit-slider-thumb]:size-[16px] [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow-[0_0_0_1.5px_rgba(255,255,255,0.4)] [&::-moz-range-thumb]:size-[16px] [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-white`}
+            } w-full appearance-none rounded-full outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-white [&::-webkit-slider-thumb]:size-[16px] [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow-[0_0_0_1.5px_rgba(255,255,255,0.4)] [&::-moz-range-thumb]:size-[16px] [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-white`}
             style={{
-              background: liquid && !isWide
-                ? "transparent"
-                : spectrum
-                ? `linear-gradient(90deg, ${liquid ? "transparent" : spectrum.mid} ${volume}%, rgba(255,255,255,0.18) ${volume}%)`
-                : accent
-                ? `linear-gradient(90deg, ${accent.gradientFrom}, ${accent.gradientTo} ${volume}%, rgba(255,255,255,0.18) ${volume}%)`
-                : `linear-gradient(90deg, var(--color-cta-button-from), var(--color-cta-button-to) ${volume}%, rgba(255,255,255,0.18) ${volume}%)`,
+              background:
+                liquid && !isWide
+                  ? "transparent"
+                  : spectrum
+                    ? `linear-gradient(90deg, ${liquid ? "transparent" : spectrum.mid} ${volume}%, rgba(255,255,255,0.18) ${volume}%)`
+                    : accent
+                      ? `linear-gradient(90deg, ${accent.gradientFrom}, ${accent.gradientTo} ${volume}%, rgba(255,255,255,0.18) ${volume}%)`
+                      : `linear-gradient(90deg, var(--color-cta-button-from), var(--color-cta-button-to) ${volume}%, rgba(255,255,255,0.18) ${volume}%)`,
             }}
           />
         </div>

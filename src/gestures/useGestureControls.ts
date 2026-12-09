@@ -1,23 +1,28 @@
 import { useEffect, useRef, useState } from "react"
 import type { GestureRecognizer as GestureRecognizerType } from "@mediapipe/tasks-vision"
+import { MEDIAPIPE_WASM_BASE_URL } from "../config/mediapipe"
 import {
   GESTURE_CAMERA_CONSTRAINTS,
   GESTURE_CONFIDENCE,
   GESTURE_MODEL_ASSET_URL,
   GESTURE_TIMING,
-  GESTURE_WASM_BASE_URL,
   type GestureAction,
 } from "./gestureConfig"
 import { createGestureStabilizer, type GestureObservation } from "./gestureStabilizer"
 
-export type GestureControlStatus = "off" | "starting" | "active" | "denied" | "unavailable" | "error"
+export type GestureControlStatus =
+  "off" | "starting" | "active" | "denied" | "unavailable" | "error"
 
 /** Statuses after which recognition has stopped and won't recover by itself. */
-export const GESTURE_FAILURE_STATUSES: readonly GestureControlStatus[] = ["denied", "unavailable", "error"]
+export const GESTURE_FAILURE_STATUSES: readonly GestureControlStatus[] = [
+  "denied",
+  "unavailable",
+  "error",
+]
 
 async function createRecognizer(): Promise<GestureRecognizerType> {
   const { FilesetResolver, GestureRecognizer } = await import("@mediapipe/tasks-vision")
-  const vision = await FilesetResolver.forVisionTasks(GESTURE_WASM_BASE_URL)
+  const vision = await FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_BASE_URL)
   const options = (delegate: "GPU" | "CPU") => ({
     baseOptions: { modelAssetPath: GESTURE_MODEL_ASSET_URL, delegate },
     runningMode: "VIDEO" as const,
@@ -92,7 +97,10 @@ export function useGestureControls({
     async function start() {
       if (!navigator.mediaDevices?.getUserMedia) return fail("unavailable")
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: GESTURE_CAMERA_CONSTRAINTS, audio: false })
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: GESTURE_CAMERA_CONSTRAINTS,
+          audio: false,
+        })
       } catch (error) {
         const name = error instanceof DOMException ? error.name : undefined
         if (name === "NotAllowedError" || name === "SecurityError") return fail("denied")
@@ -105,17 +113,23 @@ export function useGestureControls({
       }
       stream.getVideoTracks()[0]?.addEventListener("ended", () => fail("unavailable"))
 
-      let recognizer: GestureRecognizerType
       try {
         video = document.createElement("video")
         video.muted = true
         video.playsInline = true
         video.srcObject = stream
         await video.play()
-        recognizerPromiseRef.current ??= createRecognizer()
-        recognizer = await recognizerPromiseRef.current
       } catch {
-        recognizerPromiseRef.current = null
+        return fail("error")
+      }
+      if (cancelled) return
+
+      const initialization = (recognizerPromiseRef.current ??= createRecognizer())
+      let recognizer: GestureRecognizerType
+      try {
+        recognizer = await initialization
+      } catch {
+        if (recognizerPromiseRef.current === initialization) recognizerPromiseRef.current = null
         return fail("error")
       }
       if (cancelled) return

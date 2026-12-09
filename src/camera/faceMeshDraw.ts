@@ -192,8 +192,14 @@ export function drawFaceMesh(
   )
 
   for (const layer of layers) {
-    if (layer.connectors.length > 0 && layer.strokeStyle !== undefined && layer.lineWidth !== undefined) {
-      const strokeGradient = layer.farSideFade ? buildFadeGradient(ctx, mapped, layer.farSideFade, layer.strokeStyle) : null
+    if (
+      layer.connectors.length > 0 &&
+      layer.strokeStyle !== undefined &&
+      layer.lineWidth !== undefined
+    ) {
+      const strokeGradient = layer.farSideFade
+        ? buildFadeGradient(ctx, mapped, layer.farSideFade, layer.strokeStyle)
+        : null
       ctx.strokeStyle = strokeGradient ?? layer.strokeStyle
       ctx.lineWidth = layer.lineWidth
 
@@ -216,7 +222,9 @@ export function drawFaceMesh(
       }
 
       const baseFill = layer.pointFillStyle ?? layer.strokeStyle ?? "white"
-      const fillGradient = layer.farSideFade ? buildFadeGradient(ctx, mapped, layer.farSideFade, baseFill) : null
+      const fillGradient = layer.farSideFade
+        ? buildFadeGradient(ctx, mapped, layer.farSideFade, baseFill)
+        : null
       ctx.fillStyle = fillGradient ?? baseFill
       for (const index of drawnPoints) {
         const point = mapped[index]

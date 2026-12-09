@@ -4,7 +4,11 @@ import { POINTER_SIZE_PX, POPOVER_BORDER_PX } from "./MobileTriggerPopover"
 import { MoodIcon } from "./moodIcons"
 import { copy as t } from "../../content/copy"
 import type { MoodId } from "../../data/moods"
-import { PLAYER_SPECTRUM, spectrumGradient, type PlayerMoodAccent } from "../../data/playerMoodAccent"
+import {
+  PLAYER_SPECTRUM,
+  spectrumGradient,
+  type PlayerMoodAccent,
+} from "../../data/playerMoodAccent"
 
 /** Same masked gradient-ring technique as `PlayerMoodSelector`'s selected
  *  pill (duplicated rather than imported, matching `UpNextPanel`/
@@ -57,7 +61,10 @@ export default function ChooseVibeCard({
     const alignPointer = () => {
       const tileBounds = tile.getBoundingClientRect()
       const cardTop = card.getBoundingClientRect().top
-      menu.style.setProperty("--pointer-center", `${tileBounds.top - cardTop + tileBounds.height / 2}px`)
+      menu.style.setProperty(
+        "--pointer-center",
+        `${tileBounds.top - cardTop + tileBounds.height / 2}px`,
+      )
     }
     alignPointer()
 
@@ -101,7 +108,11 @@ export default function ChooseVibeCard({
       aria-labelledby={headingId}
       className="relative flex h-[172px] w-full shrink-0 flex-col items-center justify-center gap-[16px] rounded-[24px] bg-[rgba(255,255,255,0.08)] px-[8px] backdrop-blur-[20px]"
     >
-      <p ref={headingRef} id={headingId} className="text-center text-[18px] font-medium leading-[1.25] text-white">
+      <p
+        ref={headingRef}
+        id={headingId}
+        className="text-center text-[18px] font-medium leading-[1.25] text-white"
+      >
         {t.player.chooseVibeHeading}
       </p>
 
@@ -109,7 +120,6 @@ export default function ChooseVibeCard({
         ref={tileRef}
         type="button"
         onClick={() => setIsOpen((open) => !open)}
-        aria-haspopup="true"
         aria-expanded={isOpen}
         aria-controls={menuId}
         aria-label={`${t.player.chooseVibeHeading}: ${moodName}`}
@@ -121,7 +131,10 @@ export default function ChooseVibeCard({
         {isOpen && (
           <span
             aria-hidden="true"
-            style={{ ...TILE_RING_STYLE, background: spectrumGradient(PLAYER_SPECTRUM[activeMood], 0.55) }}
+            style={{
+              ...TILE_RING_STYLE,
+              background: spectrumGradient(PLAYER_SPECTRUM[activeMood], 0.55),
+            }}
             className="pointer-events-none absolute -inset-px rounded-[inherit] p-[2px]"
           />
         )}
@@ -139,7 +152,12 @@ export default function ChooseVibeCard({
             style={{ borderWidth: POPOVER_BORDER_PX }}
             className="rounded-[inherit] border-transparent bg-(--vibe-surface) p-[24px] shadow-[0px_16px_40px_rgba(0,0,0,0.45)] backdrop-blur-[20px]"
           >
-            <PlayerMoodSelector activeMood={activeMood} onSelect={handleSelect} accent={accent} orientation="column" />
+            <PlayerMoodSelector
+              activeMood={activeMood}
+              onSelect={handleSelect}
+              accent={accent}
+              orientation="column"
+            />
           </div>
           {/* Cut the opening out of the border and paint only the outer half of
               the mobile diamond so no border or second fill crosses its base. */}
@@ -147,7 +165,8 @@ export default function ChooseVibeCard({
             aria-hidden="true"
             style={{
               borderWidth: POPOVER_BORDER_PX,
-              clipPath: "polygon(0 0, 100% 0, 100% calc(var(--pointer-center) - 8px), calc(100% - 2px) calc(var(--pointer-center) - 8px), calc(100% - 2px) calc(var(--pointer-center) + 8px), 100% calc(var(--pointer-center) + 8px), 100% 100%, 0 100%)",
+              clipPath:
+                "polygon(0 0, 100% 0, 100% calc(var(--pointer-center) - 8px), calc(100% - 2px) calc(var(--pointer-center) - 8px), calc(100% - 2px) calc(var(--pointer-center) + 8px), 100% calc(var(--pointer-center) + 8px), 100% 100%, 0 100%)",
             }}
             className="pointer-events-none absolute inset-0 rounded-[inherit] border-(--vibe-border)"
           />

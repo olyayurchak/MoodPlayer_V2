@@ -35,24 +35,27 @@ export function GlowLayer({ id, left, top, width, height, gradient }: GlowSpec) 
 export default function AppBackground({
   mobileGlows: mobileGlowsOverride,
   desktopGlows: desktopGlowsOverride,
+  playerLayout = false,
 }: {
   mobileGlows?: GlowSpec[]
   desktopGlows?: GlowSpec[]
+  playerLayout?: boolean
 } = {}) {
   const mobile = mobileGlowsOverride ?? mobileGlows
   const desktop = desktopGlowsOverride ?? desktopGlows
 
   return (
-    <div
-      aria-hidden
-      className="pointer-events-none absolute inset-0 overflow-hidden"
-    >
-      <div className="absolute top-0 left-1/2 h-frame-h w-frame-w -translate-x-1/2 lg:hidden">
+    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+      <div
+        className={`absolute top-0 left-1/2 h-frame-h w-frame-w -translate-x-1/2 ${playerLayout ? "player-wide:hidden" : "lg:hidden"}`}
+      >
         {mobile.map((glow) => (
           <GlowLayer key={glow.id} {...glow} />
         ))}
       </div>
-      <div className="absolute top-0 left-1/2 hidden h-frame-h-lg w-frame-w-lg -translate-x-1/2 lg:block">
+      <div
+        className={`absolute top-0 left-1/2 hidden h-frame-h-lg w-frame-w-lg -translate-x-1/2 ${playerLayout ? "player-wide:block" : "lg:block"}`}
+      >
         {desktop.map((glow) => (
           <GlowLayer key={glow.id} {...glow} />
         ))}

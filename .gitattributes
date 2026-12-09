@@ -144,3 +144,11 @@
 *.stl                filter=lfs diff=lfs merge=lfs -text
 *.nc                 filter=lfs diff=lfs merge=lfs -text
 *.mat                filter=lfs diff=lfs merge=lfs -text
+
+# LF checkout for the Prettier source scope
+src/**/*.ts text eol=lf
+src/**/*.tsx text eol=lf
+src/imports/**/*.ts !text !eol
+src/imports/**/*.tsx !text !eol
+src/index.css text eol=lf
+/vite.config.ts text eol=lf

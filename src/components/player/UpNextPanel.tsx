@@ -1,6 +1,10 @@
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
 import type { PlayerTrack } from "../../data/playerTrack"
-import { spectrumGradient, type MoodSpectrum, type PlayerMoodAccent } from "../../data/playerMoodAccent"
+import {
+  spectrumGradient,
+  type MoodSpectrum,
+  type PlayerMoodAccent,
+} from "../../data/playerMoodAccent"
 import { copy as t } from "../../content/copy"
 
 /** Same gradient-ring-on-a-glass-surface technique as
@@ -26,6 +30,46 @@ export function scrollRowIntoList(list: HTMLElement, row: Element) {
   const rowBox = row.getBoundingClientRect()
   if (rowBox.top < listBox.top) list.scrollTop += rowBox.top - listBox.top
   else if (rowBox.bottom > listBox.bottom) list.scrollTop += rowBox.bottom - listBox.bottom
+}
+
+/** The viewport observer also respects scroll clipping and hidden responsive layouts. */
+export function QueueArtwork({ src, isCurrent }: { src: string; isCurrent: boolean }) {
+  const imageRef = useRef<HTMLImageElement>(null)
+  const [requestedSrc, setRequestedSrc] = useState<string>()
+  const canObserve = typeof IntersectionObserver !== "undefined"
+  const showArtwork = isCurrent || requestedSrc === src || !canObserve
+
+  useEffect(() => {
+    const image = imageRef.current
+    if (showArtwork || !image) return
+
+    let observing = true
+    const stop = () => {
+      if (!observing) return
+      observing = false
+      observer.disconnect()
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!observing || !entry || entry.intersectionRatio < 0.01) return
+        setRequestedSrc(src)
+        stop()
+      },
+      { threshold: 0.01 },
+    )
+    observer.observe(image)
+    return stop
+  }, [showArtwork, src])
+
+  return (
+    <img
+      ref={imageRef}
+      src={showArtwork ? src : undefined}
+      loading={!canObserve && !isCurrent ? "lazy" : undefined}
+      alt=""
+      className="size-[48px] shrink-0 rounded-[8px] object-cover"
+    />
+  )
 }
 
 function TrackRow({
@@ -69,7 +113,11 @@ function TrackRow({
       aria-label={label}
       style={accent && isCurrent ? { backgroundColor: accent.accentSecondaryTint } : undefined}
       className={`relative flex w-full shrink-0 cursor-pointer items-center justify-between gap-[12px] rounded-[12px] p-[8px] text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
-        isCurrent ? (accent ? "" : "bg-[rgba(255,255,255,0.06)]") : "hover:bg-[rgba(255,255,255,0.04)]"
+        isCurrent
+          ? accent
+            ? ""
+            : "bg-[rgba(255,255,255,0.06)]"
+          : "hover:bg-[rgba(255,255,255,0.04)]"
       }`}
     >
       {isCurrent && (
@@ -77,7 +125,11 @@ function TrackRow({
           aria-hidden="true"
           style={
             spectrum
-              ? { ...CURRENT_TRACK_RING_STYLE, padding: "1px", background: spectrumGradient(spectrum, 0.45) }
+              ? {
+                  ...CURRENT_TRACK_RING_STYLE,
+                  padding: "1px",
+                  background: spectrumGradient(spectrum, 0.45),
+                }
               : accent
                 ? { ...CURRENT_TRACK_RING_STYLE, background: accent.gradient }
                 : CURRENT_TRACK_RING_STYLE
@@ -86,7 +138,7 @@ function TrackRow({
         />
       )}
       <div className="relative flex min-w-0 items-center gap-[12px]">
-        <img src={track.artwork} alt="" className="size-[48px] shrink-0 rounded-[8px] object-cover" />
+        <QueueArtwork src={track.artwork} isCurrent={isCurrent} />
         <div className="flex min-w-0 flex-col gap-[2px] text-[14px] tracking-[-0.2px]">
           <p className="truncate font-medium text-white">{track.title}</p>
           <p className="truncate font-light text-[#cfcfcf]">{track.artist}</p>
@@ -105,7 +157,7 @@ function TrackRow({
  * implementation, `MobileUpNextSheet.tsx` (real drag-to-expand/collapse,
  * its own internal scroll, and real track selection, per the approved
  * Mobile Up Next sheet feature) — this component is no longer rendered on
- * the Mobile tree at all, and this file itself carries no `lg:`-only
+ * the Mobile tree at all, and this file itself carries no `player-wide:`-only
  * behavior changes from that work; everything below is exactly as it was
  * before that feature, Desktop-only, unchanged.
  *
@@ -116,12 +168,12 @@ function TrackRow({
  * playing, and Shuffle/Repeat never change it; only the current-row
  * highlight moves (each row's `track.id` against `currentTrackId`).
  *
- * Desktop keeps its own internal scroll area (`lg:overflow-y-auto` with a
+ * Desktop keeps its own internal scroll area (`player-wide:overflow-y-auto` with a
  * capped height, styled via the `.up-next-scroll` class in `index.css`
  * for a narrow, low-emphasis scrollbar matching the approved Figma design
  * instead of the browser's own thick default) so the panel's outer size
  * matches the approved frame without the whole page needing to grow with
- * the list. The `lg:pr-[10px]` below is the actual gutter between the
+ * the list. The `player-wide:pr-[10px]` below is the actual gutter between the
  * track rows and the scrollbar itself — Figma's own reference (node
  * `290:9614`/`290:9668`, a `3px`-wide, `#d9d9d9` floating thumb sitting a
  * further ~6px inside the panel's own right edge) has real breathing room
@@ -158,12 +210,17 @@ export default function UpNextPanel({
   }, [currentTrackId])
 
   return (
-    <div className="flex w-full flex-col gap-[20px] rounded-[24px] bg-[rgba(255,255,255,0.08)] p-[20px] backdrop-blur-[20px] lg:pt-[24px] lg:h-[715px] lg:w-[479px] lg:shrink-0">
+    <div className="flex w-full flex-col gap-[20px] rounded-[24px] bg-[rgba(255,255,255,0.08)] p-[20px] backdrop-blur-[20px] player-wide:pt-[24px] player-wide:h-[715px] player-wide:w-[479px] player-wide:shrink-0">
       <div className="flex flex-col gap-[2px] tracking-[-0.2px]">
-        <p className="text-[20px] font-medium text-white lg:text-[24px]">{t.player.upNextHeading}</p>
+        <p className="text-[20px] font-medium text-white player-wide:text-[24px]">
+          {t.player.upNextHeading}
+        </p>
         <p className="text-[16px] font-light text-[#cfcfcf]">{t.player.upNextSubtitle(mood)}</p>
       </div>
-      <div ref={listRef} className="up-next-scroll flex flex-col gap-[8px] lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-[10px]">
+      <div
+        ref={listRef}
+        className="up-next-scroll flex flex-col gap-[8px] player-wide:min-h-0 player-wide:flex-1 player-wide:overflow-y-auto player-wide:pr-[10px]"
+      >
         {tracks.map((track) => (
           <TrackRow
             key={track.id}

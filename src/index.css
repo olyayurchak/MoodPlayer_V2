@@ -1,11 +1,20 @@
-@import url('https://fonts.googleapis.com/css2?family=Geist:wght@300;500&family=Space+Grotesk:wght@700&display=swap');
-@import 'tailwindcss';
+@import url("https://fonts.googleapis.com/css2?family=Geist:wght@300;500&family=Space+Grotesk:wght@700&display=swap");
+@import "tailwindcss" source(none);
+
+@source "../index.html";
+@source "./**/*.{ts,tsx}";
+@source not "./**/*.{test,spec}.{ts,tsx}";
+@source not "./imports/**";
+
+/* Player desktop grid: 1114px content + 128px card padding + 3px border
+   + 48px outer gutters + 15px for the classic scrollbar. */
+@custom-variant player-wide (@media (min-width: 1308px));
 
 /* Token values below are taken verbatim from the approved MoodPlayer Intro
    frames (Mobile 430x932, Desktop 1440x1024). Nothing is rounded or invented. */
 @theme {
-  --font-display: 'Space Grotesk', sans-serif;
-  --font-sans: 'Geist', sans-serif;
+  --font-display: "Space Grotesk", sans-serif;
+  --font-sans: "Geist", sans-serif;
 
   --color-bg-base: #050a18;
   --color-text-primary: #ffffff;
@@ -150,7 +159,9 @@ html {
  * animates — no *new* motion is introduced for that preference.
  */
 .cta-pill {
-  transition: border-color 250ms ease, transform 110ms ease-out;
+  transition:
+    border-color 250ms ease,
+    transform 110ms ease-out;
 }
 
 .cta-pill:focus-visible {
@@ -221,254 +232,6 @@ html {
 @media (prefers-reduced-motion: reduce) {
   .cta-pill {
     transition: border-color 250ms ease;
-  }
-}
-
-/*
- * Idle bubble float (`MoodBubble.tsx`) — a calm, deterministic ambient drift
- * for the decorative mood bubbles. Lives on its own wrapper layer
- * (`.bubble-float`), separate from:
- *   - the outer placement div, whose `-translate-x-1/2 -translate-y-1/2`
- *     transform centres the bubble on its approved (dx, dy) point and must
- *     never carry additional animated transforms;
- *   - the existing inner "motion" div (`--bubble-shift-x` / `--bubble-shift-y`,
- *     both `0px` today), reserved for a future cursor-repulsion feature and
- *     left untouched so that feature can compose with this idle drift rather
- *     than replace it.
- * Amplitude (`--bubble-float-x` / `--bubble-float-y`, tiered 3-4.5px Desktop /
- * 2.1-3.15px Mobile by each bubble's own visible mask diameter) and timing
- * (`animation-duration` 6-9s, tiered the same way plus a small deterministic
- * per-index offset, with a positive `animation-delay` of at least 450ms so
- * drift never overlaps the mount entrance) are set inline per bubble in
- * `MoodBubble.tsx`, derived deterministically from each bubble's own size and
- * its stable array index — never `Math.random()` — so the composition is
- * identical on every reload.
- * Three keyframe variants (`bubble-float-1/2/3`), chosen by `index % 3`,
- * trace slightly different 2D paths (translate3d only — no rotation, scale,
- * or opacity) so bubbles don't read as one synchronized group. Enabled on
- * both Desktop and Mobile, scoped to `.mood-bubble-cluster` and gated behind
- * `prefers-reduced-motion: no-preference` below — reduced motion gets no
- * spatial animation at all. The Mobile-only amplitude reduction (`isMobile`
- * prop) lives in `MoodBubble.tsx`, not here.
- */
-.bubble-float {
-  animation-name: none;
-  animation-duration: 0s;
-  animation-timing-function: ease-in-out;
-  animation-iteration-count: infinite;
-}
-
-@keyframes bubble-float-1 {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0);
-  }
-  25% {
-    transform: translate3d(
-      var(--bubble-float-x, 0px),
-      calc(var(--bubble-float-y, 0px) * -0.6),
-      0
-    );
-  }
-  50% {
-    transform: translate3d(
-      calc(var(--bubble-float-x, 0px) * 0.2),
-      var(--bubble-float-y, 0px),
-      0
-    );
-  }
-  75% {
-    transform: translate3d(
-      calc(var(--bubble-float-x, 0px) * -1),
-      calc(var(--bubble-float-y, 0px) * 0.4),
-      0
-    );
-  }
-}
-
-@keyframes bubble-float-2 {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0);
-  }
-  30% {
-    transform: translate3d(
-      calc(var(--bubble-float-x, 0px) * -0.8),
-      calc(var(--bubble-float-y, 0px) * 0.7),
-      0
-    );
-  }
-  65% {
-    transform: translate3d(
-      calc(var(--bubble-float-x, 0px) * 0.9),
-      calc(var(--bubble-float-y, 0px) * -0.5),
-      0
-    );
-  }
-}
-
-@keyframes bubble-float-3 {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0);
-  }
-  20% {
-    transform: translate3d(
-      calc(var(--bubble-float-x, 0px) * 0.6),
-      calc(var(--bubble-float-y, 0px) * 0.8),
-      0
-    );
-  }
-  55% {
-    transform: translate3d(
-      calc(var(--bubble-float-x, 0px) * -1),
-      calc(var(--bubble-float-y, 0px) * -0.3),
-      0
-    );
-  }
-  80% {
-    transform: translate3d(
-      calc(var(--bubble-float-x, 0px) * 0.3),
-      calc(var(--bubble-float-y, 0px) * -0.9),
-      0
-    );
-  }
-}
-
-/* Turns idle float on, scoped to `.mood-bubble-cluster` and gated behind
-   `prefers-reduced-motion: no-preference` — reduced-motion users keep
-   `.bubble-float`'s base `animation-name: none` (no spatial animation at
-   all), on both Desktop and Mobile. */
-@media (prefers-reduced-motion: no-preference) {
-  .mood-bubble-cluster .bubble-float-1 {
-    animation-name: bubble-float-1;
-  }
-  .mood-bubble-cluster .bubble-float-2 {
-    animation-name: bubble-float-2;
-  }
-  .mood-bubble-cluster .bubble-float-3 {
-    animation-name: bubble-float-3;
-  }
-}
-
-/* `MoodBubbleCluster.tsx` sets this attribute via `visibilitychange` +
-   `IntersectionObserver`, not a per-frame loop, so the decorative drift
-   doesn't run in a background tab or while scrolled offscreen. */
-.mood-bubble-cluster[data-motion-paused="true"] .bubble-float {
-  animation-play-state: paused;
-}
-
-/*
- * Mood bubble cluster mount entrance (`MoodBubbleCluster.tsx`) — a single,
- * brief opacity-only fade-in for the whole decorative bubble bed, applied
- * once on mount. `opacity: 1` is the base rule so the cluster is visible by
- * default with no animation and no flash-of-invisible-content in any
- * context where the media query below can't be evaluated. The animation
- * itself only runs under `prefers-reduced-motion: no-preference`, is
- * opacity-only (never a transform, so placement/idle-float/paint order are
- * all untouched), runs once (`animation-iteration-count`'s default),
- * with no delay, over 450ms `ease-out`.
- */
-.mood-bubble-cluster {
-  opacity: 1;
-}
-
-@keyframes mood-bubble-cluster-entrance {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .mood-bubble-cluster {
-    animation: mood-bubble-cluster-entrance 450ms ease-out both;
-  }
-}
-
-/*
- * CTA activation wave (`IntroScreen.tsx`'s `handleCtaClick`) — a single,
- * coordinated lift-and-swell that travels from the CTA down through the
- * bubble cluster and settles back, gated behind `prefers-reduced-motion: no-preference` exactly
- * like the idle float and mount entrance above (reduced-motion users, and
- * an already-hidden tab, skip it entirely in `IntroScreen.tsx` and never
- * render `data-intro-activating` at all).
- *
- * `IntroScreen.tsx` sets `data-intro-activating="true"` on its own `<main>`
- * for the transition; while it's set, the idle float (`.bubble-float`,
- * above) is paused at its current displacement rather than stopped-and-
- * reset, and stays paused through the screen's exit fade since
- * `data-intro-activating` is never cleared again.
- *
- * The wave animates the standalone `translate` and `scale` properties (not
- * `transform`) on `.bubble-motion`: that layer's `transform` is already set
- * inline (`MoodBubble.tsx`) to `translate3d(var(--bubble-shift-x),
- * var(--bubble-shift-y), 0)` for the Desktop pointer field, and the
- * individual properties are composited with `transform` by the browser
- * rather than cascading against it, so the wave stacks on top of any
- * pointer shift with no shared-property conflict. Scale is centred on each
- * bubble, so placement never drifts. No glow or opacity change.
- *
- * Each bubble runs the same single 440ms keyframe once: a quick ease-out
- * lift (`--bubble-wave-x` / `--bubble-wave-y`, a few px straight up, from
- * `MoodBubble.tsx`'s `responseX`/`responseY`) and swell to `scale(1.035)` by
- * 40%, then an ease-in-out settle back to rest. `animation-fill-mode:
- * backwards` holds each bubble at rest through its own
- * `--bubble-wave-delay` (0-160ms), normalized from its distance to the top
- * centre of the cluster, just under the CTA (`MoodBubbleCluster.tsx`), so
- * the response starts nearest the button and travels outward and down.
- * Every bubble has peaked by ~340ms; `IntroScreen.tsx` starts the exit fade
- * at 500ms, while the last bubbles are already settling.
- */
-@keyframes bubble-wave-lift {
-  0% {
-    translate: 0 0;
-    scale: 1;
-    animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1);
-  }
-  100% {
-    translate: 0 0;
-    scale: 1;
-  }
-  40% {
-    translate: var(--bubble-wave-x, 0px) var(--bubble-wave-y, 0px);
-    scale: 1.035;
-    animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .mood-bubble-cluster .bubble-motion {
-    translate: 0 0;
-    scale: 1;
-  }
-
-  [data-intro-activating="true"] .bubble-float {
-    animation-play-state: paused;
-  }
-
-  [data-intro-activating="true"] .bubble-motion {
-    animation: bubble-wave-lift 440ms linear var(--bubble-wave-delay, 0ms) 1 backwards;
-  }
-}
-
-/*
- * Desktop pointer field (`MoodBubbleCluster.tsx`) — a very small outward
- * drift for spheres near the cursor. Transitions the standalone `transform`
- * property (`.bubble-motion`'s inline `translate3d(var(--bubble-shift-x),
- * var(--bubble-shift-y), 0)`), never `translate` — that's the CTA wave's own
- * property above — so the two never share a transitioned property and can't
- * fight each other. Scoped to the exact same eligibility the JS gates the
- * field itself on, so no transition exists outside Desktop/hover/fine-
- * pointer/motion-allowed, and offsets always reach 0 the instant that gate
- * closes (the effect resets them imperatively before/without relying on
- * this transition to be present).
- */
-@media (min-width: 1024px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .bubble-motion {
-    transition: transform 280ms ease-out;
   }
 }
 
@@ -860,10 +623,6 @@ html {
   [data-intro-root] [data-intro-content] {
     padding-top: calc(var(--spacing-hero-top-lg) - var(--intro-fit) * 108 / 136);
   }
-
-  [data-intro-root] .mood-bubble-cluster {
-    transform: translateY(calc(var(--intro-fit) * -1));
-  }
 }
 
 /*
@@ -971,97 +730,6 @@ html {
 }
 
 /*
- * Intro ambient glow drift — the large violet glow on the right
- * (`AppBackground`'s `data-glow="purple"` layer, inside the
- * `.intro-ambient-motion` wrapper `IntroScreen.tsx` adds around its own
- * instance) wanders slowly; the other glows, content and bubbles stay put.
- * Every other screen that renders `AppBackground` is untouched, since this
- * only matches inside that Intro-only wrapper.
- *
- * Two independent sine-like motions on separate properties — `translate`
- * for x, `transform` for y — with different, non-multiple periods (43s for
- * x, 31s for y). Equal periods traced the same oval every cycle; with these
- * the path is a slowly evolving Lissajous curve that only comes back to the
- * same point after 43 × 31 = 1333s (~22 minutes), so the direction keeps changing gradually
- * instead of repeating. `alternate` plus an ease-in-out sine curve gives
- * each axis soft turns with no seam between cycles, and since the two axes
- * almost never turn at the same moment, the field rarely comes to rest.
- * Each starts half a sweep in (negative delay), i.e. at the approved
- * position moving outward, so the composition loads unshifted.
- *
- * Radius 120px × 72px on Desktop: the field is so soft (opacity falls
- * ~0.001 per px across its 520px radius) that ±10px and ±40px read as still,
- * while ±120px was clearly visible in diagnosis. Peak speed stays low
- * (≤ ~23px/s, both axes combined; the 8s diagnostic boost ran ~5× faster),
- * so it reads as drift, not motion. Mobile's glow is much narrower
- * (180px radius), so 40px × 24px keeps the same proportion of the field.
- * Position only: no opacity, scale, filter or hue change.
- * The glow's radial gradient is already fully transparent at its box edges,
- * and `AppBackground`'s `overflow-hidden` clips the box, so no edge shows.
- *
- * Paused (`animation-play-state`, not removed) via the same two existing
- * lifecycle signals the bubble layer already reacts to, no new JS:
- *   - `[data-intro-root]:has(.mood-bubble-cluster[data-motion-paused="true"])`
- *     — `MoodBubbleCluster.tsx`'s own visibility/tab signal, reused as-is;
- *   - `data-intro-activating="true"` — the CTA wave's own in-flight flag.
- * Reduced motion keeps the glow static at its approved position.
- */
-@keyframes intro-glow-drift-x {
-  from {
-    translate: calc(var(--glow-drift-x) * -1) 0;
-  }
-  to {
-    translate: var(--glow-drift-x) 0;
-  }
-}
-
-@keyframes intro-glow-drift-y {
-  from {
-    transform: translateY(calc(var(--glow-drift-y) * -1));
-  }
-  to {
-    transform: translateY(var(--glow-drift-y));
-  }
-}
-
-.intro-ambient-motion [data-glow="purple"] {
-  --glow-drift-x: 40px;
-  --glow-drift-y: 24px;
-}
-
-@media (min-width: 1024px) {
-  .intro-ambient-motion [data-glow="purple"] {
-    --glow-drift-x: 120px;
-    --glow-drift-y: 72px;
-  }
-}
-
-/* Each `alternate` iteration is one sweep (half a period): 21.5s for x
-   (43s period), 15.5s for y (31s period); delays are half a sweep. */
-@media (prefers-reduced-motion: no-preference) {
-  .intro-ambient-motion [data-glow="purple"] {
-    animation:
-      intro-glow-drift-x 21.5s cubic-bezier(0.37, 0, 0.63, 1) -10.75s infinite alternate,
-      intro-glow-drift-y 15.5s cubic-bezier(0.37, 0, 0.63, 1) -7.75s infinite alternate;
-  }
-}
-
-/* TEMPORARY diagnostic boost (`GlowDebugPanel.tsx`, `?glow-debug=1` only):
-   the panel's toggle sets `data-glow-debug-boost`, which never exists in the
-   normal preview. Bigger radius and an 8s cycle; color/size untouched. */
-[data-glow-debug-boost="true"] .intro-ambient-motion [data-glow="purple"] {
-  --glow-drift-x: 120px;
-  --glow-drift-y: 72px;
-  animation-duration: 4s, 4s;
-  animation-delay: 0s, -2s;
-}
-
-[data-intro-root]:has(.mood-bubble-cluster[data-motion-paused="true"]) .intro-ambient-motion [data-glow],
-[data-intro-activating="true"] .intro-ambient-motion [data-glow] {
-  animation-play-state: paused;
-}
-
-/*
  * Camera Permission scanner glass orb (`CameraPermissionVisual.tsx`, and
  * the live scan in `ScanningVisual.tsx`) — a
  * static, lightweight stand-in for the Intro bubbles' glass. Those bubbles
@@ -1116,11 +784,7 @@ html {
   inset: 0;
   border-radius: inherit;
   transform: rotate(-40deg);
-  background: radial-gradient(
-    ellipse 30% 2.6% at 50% 4.5%,
-    var(--orb-specular),
-    transparent 100%
-  );
+  background: radial-gradient(ellipse 30% 2.6% at 50% 4.5%, var(--orb-specular), transparent 100%);
   box-shadow: inset 0 1.4cqw 2cqw -1.4cqw var(--orb-crescent);
 }
 
@@ -1131,11 +795,7 @@ html {
   inset: 0;
   border-radius: inherit;
   transform: rotate(140deg);
-  background: radial-gradient(
-    ellipse 30% 3.5% at 50% 5%,
-    var(--orb-warm),
-    transparent 100%
-  );
+  background: radial-gradient(ellipse 30% 3.5% at 50% 5%, var(--orb-warm), transparent 100%);
 }
 
 /* Vibe Result's captured-photo orb (`VibeResultScreen.tsx`): the same static

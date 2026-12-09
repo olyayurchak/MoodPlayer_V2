@@ -26,11 +26,11 @@ type UseFadeTransitionResult<T> = {
    *  change, so wrapping otherwise-unrelated content in it never affects
    *  layout. */
   fadeClassName: string
-  /** Request a transition to `next`. No-op if a transition is already in
+  /** Return whether a transition to `next` started. Reject if one is already in
    *  flight or `next` already equals the currently displayed value —
    *  the one guard against a duplicate/overlapping transition, checked
    *  synchronously before anything else runs. */
-  navigate: (next: T) => void
+  navigate: (next: T) => boolean
 }
 
 /**
@@ -65,50 +65,70 @@ export function useFadeTransition<T>(initialValue: T): UseFadeTransitionResult<T
   const [displayedValue, setDisplayedValue] = useState<T>(initialValue)
   const [phase, setPhase] = useState<FadePhase>("none")
   const [phaseActive, setPhaseActive] = useState(false)
-  const isTransitioningRef = useRef(false)
+  const transitionRef = useRef<object | null>(null)
   const timeoutRef = useRef<number | null>(null)
+  const frameRef = useRef<number | null>(null)
 
   useEffect(() => {
     return () => {
+      transitionRef.current = null
       if (timeoutRef.current !== null) window.clearTimeout(timeoutRef.current)
+      if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
+      timeoutRef.current = null
+      frameRef.current = null
     }
   }, [])
 
   const navigate = useCallback(
     (next: T) => {
-      if (isTransitioningRef.current || displayedValue === next) return
-      isTransitioningRef.current = true
+      if (transitionRef.current || displayedValue === next) return false
+      const transition = {}
+      transitionRef.current = transition
 
       const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
       const fadeOutMs = reducedMotion ? REDUCED_FADE_MS : FADE_OUT_MS
       const fadeInMs = reducedMotion ? REDUCED_FADE_MS : FADE_IN_MS
+      const activateAfterPaint = () => {
+        if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
+        const firstFrame = requestAnimationFrame(() => {
+          if (transitionRef.current !== transition || frameRef.current !== firstFrame) return
+          const secondFrame = requestAnimationFrame(() => {
+            if (transitionRef.current !== transition || frameRef.current !== secondFrame) return
+            frameRef.current = null
+            setPhaseActive(true)
+          })
+          frameRef.current = secondFrame
+        })
+        frameRef.current = firstFrame
+      }
 
       // Stage 1 — fade the current content out.
       setPhase("exit")
       setPhaseActive(false)
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => setPhaseActive(true))
-      })
+      activateAfterPaint()
 
       timeoutRef.current = window.setTimeout(() => {
+        if (transitionRef.current !== transition) return
         // Stage 2 — the actual swap, only now that the old content has
         // fully faded out.
         setDisplayedValue(next)
         setPhase("enter")
         setPhaseActive(false)
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => setPhaseActive(true))
-        })
+        activateAfterPaint()
 
         timeoutRef.current = window.setTimeout(() => {
+          if (transitionRef.current !== transition) return
           // Stage 3 — settle: drop the fade wrapper, back to the plain
           // steady-state render.
           setPhase("none")
           setPhaseActive(false)
-          isTransitioningRef.current = false
+          transitionRef.current = null
+          if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
+          frameRef.current = null
           timeoutRef.current = null
         }, fadeInMs)
       }, fadeOutMs)
+      return true
     },
     [displayedValue],
   )

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import IntroScreen from "./screens/IntroScreen"
 import CameraPermissionScreen from "./screens/CameraPermissionScreen"
 import VibeResultScreen from "./screens/VibeResultScreen"
@@ -69,12 +69,36 @@ function initialScreen(): Screen {
  * that file.
  */
 export default function App() {
-  const { displayedValue: screen, fadeClassName, navigate } = useFadeTransition<Screen>(initialScreen())
+  const {
+    displayedValue: screen,
+    phase,
+    fadeClassName,
+    navigate,
+  } = useFadeTransition<Screen>(initialScreen())
+  const screenWrapperRef = useRef<HTMLDivElement>(null)
+  const settledScreenRef = useRef(screen)
+  useEffect(() => {
+    if (phase !== "none" || settledScreenRef.current === screen) return
+    const headings =
+      screenWrapperRef.current?.querySelectorAll<HTMLElement>("[data-screen-heading]")
+    const visibleHeading =
+      headings && Array.from(headings).find((heading) => heading.getClientRects().length)
+    settledScreenRef.current = screen
+    visibleHeading?.focus()
+  }, [screen, phase])
   // Owned here (not inside `CameraPermissionScreen`) so the permission
   // state survives every "Scan again" round trip through the Vibe Result
   // screen. Passed down as plain props; `CameraPermissionScreen` never
   // calls `useCameraStream` itself.
-  const { stream, status: cameraStatus, requestAccess, release: releaseCamera } = useCameraStream()
+  const {
+    stream,
+    status: cameraStatus,
+    requestPending,
+    isStreamCurrent,
+    requestAccess,
+    release: releaseCamera,
+  } = useCameraStream()
+  const scanFailedRef = useRef(false)
   // The scan camera is only live on the Camera Permission screen: leaving
   // it (scan finished → Vibe Result, or the logo → Intro) stops every
   // track, so it's never running behind Vibe Result or the Player (whose
@@ -83,9 +107,37 @@ export default function App() {
   // re-acquires it without a new prompt (the browser remembers the grant)
   // and the screen goes straight to scanning, as before.
   useEffect(() => {
-    if (screen !== "camera-permission") releaseCamera()
-    else if (cameraStatus === "granted" && !stream) requestAccess()
-  }, [screen, cameraStatus, stream, releaseCamera, requestAccess])
+    if (screen !== "camera-permission") {
+      scanFailedRef.current = false
+      releaseCamera()
+    }
+  }, [screen, releaseCamera])
+
+  useEffect(() => {
+    // Recheck the current screen when an obsolete browser request frees its slot.
+    if (
+      screen === "camera-permission" &&
+      phase !== "exit" &&
+      cameraStatus === "granted" &&
+      !scanFailedRef.current &&
+      !stream &&
+      !requestPending
+    ) {
+      requestAccess()
+    }
+  }, [screen, phase, cameraStatus, stream, requestPending, requestAccess])
+
+  const handleScanFailure = useCallback(() => {
+    if (screen !== "camera-permission" || scanFailedRef.current) return
+    scanFailedRef.current = true
+    releaseCamera()
+  }, [screen, releaseCamera])
+
+  const handleCameraRequest = useCallback(() => {
+    if (screen !== "camera-permission" || phase === "exit") return
+    scanFailedRef.current = false
+    requestAccess()
+  }, [screen, phase, requestAccess])
   // The one still frame captured the instant scanning completes (see
   // `CameraPermissionScreen`'s `onScanComplete`) — a plain in-memory JPEG
   // data URL, never written to `localStorage`/`sessionStorage`/IndexedDB,
@@ -105,7 +157,7 @@ export default function App() {
   const [suggestedMood, setSuggestedMood] = useState<MoodId | null>(null)
 
   const handleCtaClick = useCallback(() => {
-    if (screen === "intro") navigate("camera-permission")
+    return screen === "intro" && navigate("camera-permission")
   }, [screen, navigate])
 
   // The top-left `MoodPlayerLogo` lockup's click handler, shared by every
@@ -122,12 +174,18 @@ export default function App() {
 
   const handleScanComplete = useCallback(
     (capturedFrameArg: string | null, mood: MoodId) => {
-      if (screen !== "camera-permission") return
+      if (
+        screen !== "camera-permission" ||
+        scanFailedRef.current ||
+        !stream ||
+        !isStreamCurrent(stream)
+      )
+        return
+      if (!navigate("vibe-result")) return
       setCapturedFrame(capturedFrameArg)
       setSuggestedMood(mood)
-      navigate("vibe-result")
     },
-    [screen, navigate],
+    [screen, stream, isStreamCurrent, navigate],
   )
 
   const handleScanAgain = useCallback(() => {
@@ -151,8 +209,8 @@ export default function App() {
   const handleStartPlaylist = useCallback(
     (mood: MoodId) => {
       if (screen !== "vibe-result") return
+      if (!navigate("player")) return
       setSuggestedMood(mood)
-      navigate("player")
     },
     [screen, navigate],
   )
@@ -208,8 +266,11 @@ export default function App() {
         return (
           <CameraPermissionScreen
             stream={stream}
+            isStreamCurrent={isStreamCurrent}
             cameraStatus={cameraStatus}
-            requestAccess={requestAccess}
+            requestAccess={handleCameraRequest}
+            requestPending={requestPending}
+            onScanFailure={handleScanFailure}
             onScanComplete={handleScanComplete}
             onLogoClick={handleLogoClick}
           />
@@ -241,7 +302,9 @@ export default function App() {
   // underneath it is mounted exactly once per `navigate()`, not twice.
   return (
     <div className="bg-bg-base">
-      <div className={fadeClassName}>{renderScreen(screen)}</div>
+      <div ref={screenWrapperRef} className={fadeClassName}>
+        {renderScreen(screen)}
+      </div>
     </div>
   )
 }

@@ -15,7 +15,10 @@ import { copy as t } from "../content/copy"
  * import stays cached for the page's lifetime, and whatever state caused a
  * render error would most likely just throw again.
  */
-export default class AppErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+export default class AppErrorBoundary extends Component<
+  { children: ReactNode },
+  { failed: boolean }
+> {
   state = { failed: false }
 
   static getDerivedStateFromError() {
@@ -41,7 +44,9 @@ export default class AppErrorBoundary extends Component<{ children: ReactNode },
             <h1 className="text-[38px] font-medium leading-[1.2] text-text-primary lg:text-[60px]">
               {t.appError.heading}
             </h1>
-            <p className="font-sans text-[18px] font-light leading-[1.4] text-text-secondary">{t.appError.body}</p>
+            <p className="font-sans text-[18px] font-light leading-[1.4] text-text-secondary">
+              {t.appError.body}
+            </p>
           </div>
           <button
             ref={this.focusReload}

@@ -123,7 +123,9 @@ export default function OrbPortraitRefraction({
         uUvPerUnit: { value: (C.uvPerUnit * uvRadius) / PORTRAIT_UV_RADIUS },
         uUvCentre: {
           value:
-            uvCentre instanceof THREE.Vector2 ? uvCentre : new THREE.Vector2(uvCentre.u, uvCentre.v),
+            uvCentre instanceof THREE.Vector2
+              ? uvCentre
+              : new THREE.Vector2(uvCentre.u, uvCentre.v),
         },
         uUvRadius: { value: uvRadius },
         uFadeFrom: { value: C.fadeFrom },

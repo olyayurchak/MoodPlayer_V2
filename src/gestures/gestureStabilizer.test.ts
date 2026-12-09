@@ -54,22 +54,31 @@ describe("gesture stabilizer", () => {
     })
 
     it("fires once on the first frame at which the gesture has been held for holdMs", () => {
-      expect(run(span(seen("Open_Palm"), 0, frameAt(holdMs)))).toEqual([{ at: frameAt(holdMs), action: "play" }])
+      expect(run(span(seen("Open_Palm"), 0, frameAt(holdMs)))).toEqual([
+        { at: frameAt(holdMs), action: "play" },
+      ])
     })
 
     it("reports detected while holding and triggered on the firing frame", () => {
       const stabilizer = createGestureStabilizer()
       expect(stabilizer.update(seen("Thumb_Up"), 0)).toEqual({ state: "detected", action: null })
-      expect(stabilizer.update(seen("Thumb_Up"), frameAt(holdMs))).toEqual({ state: "triggered", action: "next" })
+      expect(stabilizer.update(seen("Thumb_Up"), frameAt(holdMs))).toEqual({
+        state: "triggered",
+        action: "next",
+      })
     })
 
     it("does not fire again while the same gesture is held continuously", () => {
-      expect(run(span(seen("Open_Palm"), 0, 10_000))).toEqual([{ at: frameAt(holdMs), action: "play" }])
+      expect(run(span(seen("Open_Palm"), 0, 10_000))).toEqual([
+        { at: frameAt(holdMs), action: "play" },
+      ])
     })
 
     it("maps each approved gesture to its Player action", () => {
       for (const [gesture, action] of Object.entries(GESTURE_ACTIONS)) {
-        expect(run(span(seen(gesture), 0, frameAt(holdMs)))).toEqual([{ at: frameAt(holdMs), action }])
+        expect(run(span(seen(gesture), 0, frameAt(holdMs)))).toEqual([
+          { at: frameAt(holdMs), action },
+        ])
       }
     })
   })
@@ -218,7 +227,10 @@ describe("gesture stabilizer", () => {
       expect(switchAt + holdMs).toBeLessThan(firedAt + cooldownMs)
       expect(switchAt + releaseMs).toBeLessThan(firedAt + cooldownMs)
 
-      const frames: Frame[] = [...span(seen("Open_Palm"), 0, firedAt), ...span(seen("Closed_Fist"), switchAt, 10_000)]
+      const frames: Frame[] = [
+        ...span(seen("Open_Palm"), 0, firedAt),
+        ...span(seen("Closed_Fist"), switchAt, 10_000),
+      ]
       expect(run(frames)).toEqual([
         { at: firedAt, action: "play" },
         { at: frameAt(firedAt + cooldownMs), action: "pause" },

@@ -84,15 +84,24 @@ export type WaveformAnalyserHandle = {
    *  per element, ever). A missing `AudioContext` (very old browsers) is
    *  caught and turned into a silent no-op — `PlayerWaveform` simply never
    *  receives frames and stays at its static resting look, never a crash. */
-  ensureStarted: () => void
+  ensureStarted: (trustedActivation?: boolean) => void
+  /** Recover an existing output graph without creating one. */
+  resumeExisting: (trustedActivation?: boolean) => void
   /** Registers a per-frame listener; returns an unsubscribe function. Both
    *  `PlayerWaveform` copies (Mobile/Desktop) call this from their own
    *  mount effect. */
   subscribe: (listener: WaveformFrameListener) => () => void
 }
 
+function closeContext(context: AudioContext | null) {
+  if (context && context.state !== "closed") {
+    void context.close().catch(() => {})
+  }
+}
+
 export function useWaveformAnalyser({
   getAudioElement,
+  hasPlaybackIntent,
   src,
   isPlaying,
   barCount,
@@ -102,6 +111,7 @@ export function useWaveformAnalyser({
   /** `usePlayerAudio`'s own `getAudioElement` — read at call time, never
    *  stored, so this always sees whichever element is live *right now*. */
   getAudioElement: () => HTMLAudioElement | null
+  hasPlaybackIntent: () => boolean
   /** The current track's own audio source — used only to key the effect
    *  that re-wires the source node when a track switch has swapped in a
    *  brand new `<audio>` element (see `usePlayerAudio`'s own doc comment:
@@ -128,7 +138,9 @@ export function useWaveformAnalyser({
    *  itself stays off). */
   outputGain?: number
 }): WaveformAnalyserHandle {
+  const ownerRef = useRef<symbol | null>(null)
   const audioContextRef = useRef<AudioContext | null>(null)
+  const resumeAttemptRef = useRef<{ context: AudioContext; trusted: boolean } | null>(null)
   const analyserRef = useRef<AnalyserNode | null>(null)
   const gainRef = useRef<GainNode | null>(null)
   const outputGainRef = useRef(outputGain)
@@ -139,6 +151,8 @@ export function useWaveformAnalyser({
   // back the *same* element never attempts a second
   // `createMediaElementSource` call on it (would throw).
   const wiredElementRef = useRef<HTMLAudioElement | null>(null)
+  // A disconnected element can reappear without permitting a second source.
+  const sourcesRef = useRef(new WeakMap<HTMLAudioElement, MediaElementAudioSourceNode>())
 
   // Typed `Uint8Array<ArrayBuffer>` (not the bare `Uint8Array` alias) to
   // match `AnalyserNode.getByteFrequencyData`'s own newer, more specific
@@ -189,20 +203,25 @@ export function useWaveformAnalyser({
   const rewireSourceNode = useCallback(() => {
     const ctx = audioContextRef.current
     const analyser = analyserRef.current
-    if (!ctx || !analyser) return
+    if (!ctx || ctx.state === "closed" || !analyser) return
     const audioEl = getAudioElement()
-    if (!audioEl || wiredElementRef.current === audioEl) return
+    if (wiredElementRef.current === audioEl) return
+    sourceNodeRef.current?.disconnect()
+    sourceNodeRef.current = null
+    wiredElementRef.current = null
+    if (!audioEl) return
     try {
-      sourceNodeRef.current?.disconnect()
-      const source = ctx.createMediaElementSource(audioEl)
+      let source = sourcesRef.current.get(audioEl)
+      if (!source) {
+        source = ctx.createMediaElementSource(audioEl)
+        sourcesRef.current.set(audioEl, source)
+      }
       source.connect(analyser)
       sourceNodeRef.current = source
       wiredElementRef.current = audioEl
     } catch {
-      // A source node for this exact element already exists from outside
-      // this hook's own tracking (shouldn't happen in practice, since
-      // `usePlayerAudio` never reuses an element across tracks) — leave
-      // whatever's already wired alone rather than crashing the Player.
+      // A media element already associated with a different graph cannot
+      // be rebound here. Leave this graph unbound and let playback proceed.
     }
   }, [getAudioElement])
 
@@ -219,7 +238,9 @@ export function useWaveformAnalyser({
 
   const startLoop = useCallback(() => {
     if (rafRef.current !== null) return // already running
+    let frameId: number
     const tick = () => {
+      if (rafRef.current !== frameId) return
       const analyser = analyserRef.current
       const barCountNow = barCountRef.current
       const scales = ensureScalesSized()
@@ -264,6 +285,7 @@ export function useWaveformAnalyser({
       }
 
       notifyListeners(scales)
+      if (rafRef.current !== frameId) return
 
       if (!playing && settled) {
         // Snap exactly to `1` so floating-point residue never leaves a bar
@@ -271,15 +293,79 @@ export function useWaveformAnalyser({
         // next `ensureStarted`/play will restart this loop from a clean,
         // fully-settled state.
         scales.fill(1)
-        notifyListeners(scales)
         rafRef.current = null
+        notifyListeners(scales)
         return
       }
 
-      rafRef.current = requestAnimationFrame(tick)
+      rafRef.current = frameId = requestAnimationFrame(tick)
     }
-    rafRef.current = requestAnimationFrame(tick)
+    rafRef.current = frameId = requestAnimationFrame(tick)
   }, [notifyListeners, ensureScalesSized])
+
+  const resumeExisting = useCallback((trustedActivation = false) => {
+    const context = audioContextRef.current
+    if (!context) return
+    // Some browsers expose "interrupted" beyond the DOM type's states.
+    const state: string = context.state
+    if (state !== "suspended" && state !== "interrupted") return
+
+    const pending = resumeAttemptRef.current
+    if (pending?.context === context && (pending.trusted || !trustedActivation)) return
+
+    // A trusted action may supersede a background attempt that never settles.
+    // This changes application ownership, not the lifetime of the native call.
+    const attempt = { context, trusted: trustedActivation }
+    resumeAttemptRef.current = attempt
+    const settle = () => {
+      if (resumeAttemptRef.current === attempt) resumeAttemptRef.current = null
+    }
+    void context.resume().then(settle, settle)
+  }, [])
+
+  useEffect(() => {
+    const owner = Symbol()
+    ownerRef.current = owner
+    return () => {
+      if (ownerRef.current !== owner) return
+      ownerRef.current = null
+      stopLoop()
+
+      const context = audioContextRef.current
+      const source = sourceNodeRef.current
+      const analyser = analyserRef.current
+      const gain = gainRef.current
+      audioContextRef.current = null
+      resumeAttemptRef.current = null
+      sourceNodeRef.current = null
+      analyserRef.current = null
+      gainRef.current = null
+      wiredElementRef.current = null
+      sourcesRef.current = new WeakMap()
+      freqDataRef.current = null
+      smoothedScalesRef.current = []
+      listenersRef.current.clear()
+
+      source?.disconnect()
+      analyser?.disconnect()
+      gain?.disconnect()
+      closeContext(context)
+    }
+  }, [stopLoop])
+
+  useEffect(() => {
+    const owner = ownerRef.current
+    let wasHidden = document.hidden
+    const onVisibilityChange = () => {
+      if (ownerRef.current !== owner) return
+      const hidden = document.hidden
+      const returned = wasHidden && !hidden
+      wasHidden = hidden
+      if (returned && hasPlaybackIntent()) resumeExisting()
+    }
+    document.addEventListener("visibilitychange", onVisibilityChange)
+    return () => document.removeEventListener("visibilitychange", onVisibilityChange)
+  }, [hasPlaybackIntent, resumeExisting])
 
   // Starts/stops the loop as playback starts/stops (requirement 9: run
   // only while useful) — `startLoop` itself keeps running a little past
@@ -301,8 +387,6 @@ export function useWaveformAnalyser({
     return undefined
   }, [isPlaying, reducedMotion, startLoop, stopLoop, notifyListeners, ensureScalesSized])
 
-  useEffect(() => stopLoop, [stopLoop])
-
   // Keeps the output gain in step with the slider. A short time constant
   // (rather than an instant `.value` jump) avoids zipper clicks while
   // dragging.
@@ -313,48 +397,58 @@ export function useWaveformAnalyser({
     gain.gain.setTargetAtTime(outputGain ?? 1, ctx.currentTime, 0.015)
   }, [outputGain])
 
-  const ensureStarted = useCallback(() => {
-    if (reducedMotionRef.current && outputGainRef.current === undefined) return
-    if (!audioContextRef.current) {
-      const AudioContextCtor =
-        window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-      if (!AudioContextCtor) return // Web Audio unsupported — stay a no-op
-      const ctx = new AudioContextCtor()
-      const analyser = ctx.createAnalyser()
-      analyser.fftSize = FFT_SIZE
-      analyser.smoothingTimeConstant = 0.8
-      const gain = ctx.createGain()
-      gain.gain.value = outputGainRef.current ?? 1
-      analyser.connect(gain)
-      gain.connect(ctx.destination)
-      audioContextRef.current = ctx
-      analyserRef.current = analyser
-      gainRef.current = gain
-    }
-    if (audioContextRef.current.state === "suspended") {
-      audioContextRef.current.resume().catch(() => {
-        // Autoplay policy or a transient failure — the Player's own real
-        // `<audio>` element still plays normally either way (this only
-        // gates the *visualization*, never actual playback), matching
-        // requirement 12's "handle... correctly" without ever surfacing a
-        // Web Audio failure as a Player-wide error.
-      })
-    }
-    rewireSourceNode()
-  }, [rewireSourceNode])
+  const ensureStarted = useCallback(
+    (trustedActivation = false) => {
+      if (ownerRef.current === null) return
+      if (!audioContextRef.current) {
+        if (reducedMotionRef.current && outputGainRef.current === undefined) return
+        const AudioContextCtor =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+        if (!AudioContextCtor) return // Web Audio unsupported — stay a no-op
+        let ctx: AudioContext | null = null
+        let analyser: AnalyserNode | null = null
+        let gain: GainNode | null = null
+        try {
+          ctx = new AudioContextCtor()
+          analyser = ctx.createAnalyser()
+          analyser.fftSize = FFT_SIZE
+          analyser.smoothingTimeConstant = 0.8
+          gain = ctx.createGain()
+          gain.gain.value = outputGainRef.current ?? 1
+          analyser.connect(gain)
+          gain.connect(ctx.destination)
+        } catch {
+          analyser?.disconnect()
+          gain?.disconnect()
+          closeContext(ctx)
+          return
+        }
+        audioContextRef.current = ctx
+        analyserRef.current = analyser
+        gainRef.current = gain
+      }
+      resumeExisting(trustedActivation)
+      rewireSourceNode()
+    },
+    [resumeExisting, rewireSourceNode],
+  )
 
-  const subscribe = useCallback((listener: WaveformFrameListener) => {
-    listenersRef.current.add(listener)
-    // Hands the subscriber an immediate first frame (whatever the shared
-    // loop's current levels already are) rather than leaving it at
-    // whatever `PlayerWaveform`'s own initial static render assumed, in
-    // case it's subscribing mid-playback (e.g. a resize crossing the
-    // `lg` breakpoint remounts the other copy).
-    listener(ensureScalesSized())
-    return () => {
-      listenersRef.current.delete(listener)
-    }
-  }, [ensureScalesSized])
+  const subscribe = useCallback(
+    (listener: WaveformFrameListener) => {
+      listenersRef.current.add(listener)
+      // Hands the subscriber an immediate first frame (whatever the shared
+      // loop's current levels already are) rather than leaving it at
+      // whatever `PlayerWaveform`'s own initial static render assumed, in
+      // case it's subscribing mid-playback (e.g. a resize crossing the
+      // `lg` breakpoint remounts the other copy).
+      listener(ensureScalesSized())
+      return () => {
+        listenersRef.current.delete(listener)
+      }
+    },
+    [ensureScalesSized],
+  )
 
-  return { ensureStarted, subscribe }
+  return { ensureStarted, resumeExisting, subscribe }
 }

@@ -334,18 +334,28 @@ export type MoodAnalysisResult = {
 export function analyzeMoodV1(evidence: MoodEvidenceInput): MoodAnalysisResult {
   const mouthSmileRamp = ramp(evidence.mouthSmile, MOUTH_SMILE_NEUTRAL_MAX, MOUTH_SMILE_HAPPY_MIN)
   const eyeSquintRamp = ramp(evidence.eyeSquint, EYE_SQUINT_LOW_REF, EYE_SQUINT_HIGH_REF)
-  const happyScore = clamp01(MOUTH_SMILE_WEIGHT * mouthSmileRamp + EYE_SQUINT_WEIGHT * eyeSquintRamp)
+  const happyScore = clamp01(
+    MOUTH_SMILE_WEIGHT * mouthSmileRamp + EYE_SQUINT_WEIGHT * eyeSquintRamp,
+  )
 
-  const mouthFrownRamp = ramp(evidence.mouthFrown, MOUTH_FROWN_NEUTRAL_MAX, MOUTH_FROWN_MELANCHOLIC_MIN)
+  const mouthFrownRamp = ramp(
+    evidence.mouthFrown,
+    MOUTH_FROWN_NEUTRAL_MAX,
+    MOUTH_FROWN_MELANCHOLIC_MIN,
+  )
   // Gated: `browInnerUp` only ever contributes once `mouthFrown` evidence
   // already exists (ramp > 0) — this is what makes it a *supporting*
   // signal rather than an independent one, per the research review's
   // explicit requirement.
   const browInnerUpRamp =
-    mouthFrownRamp > 0 ? ramp(evidence.browInnerUp, BROW_INNER_UP_LOW_REF, BROW_INNER_UP_HIGH_REF) : 0
+    mouthFrownRamp > 0
+      ? ramp(evidence.browInnerUp, BROW_INNER_UP_LOW_REF, BROW_INNER_UP_HIGH_REF)
+      : 0
   const browDownContribution = BROW_DOWN_WEIGHT * ramp(evidence.browDown, 0, 1) // weight is 0 — always inert
   const melancholicScore = clamp01(
-    MOUTH_FROWN_WEIGHT * mouthFrownRamp + BROW_INNER_UP_WEIGHT * browInnerUpRamp + browDownContribution,
+    MOUTH_FROWN_WEIGHT * mouthFrownRamp +
+      BROW_INNER_UP_WEIGHT * browInnerUpRamp +
+      browDownContribution,
   )
 
   // Chill wins whenever neither score clears its own decision threshold,

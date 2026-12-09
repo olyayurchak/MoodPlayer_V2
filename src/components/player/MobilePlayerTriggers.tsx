@@ -77,7 +77,6 @@ export default function MobilePlayerTriggers({
 }) {
   const moodName = t.vibeResult.moods[activeMood].name
   const [openPopover, setOpenPopover] = useState<"vibe" | "gestures" | null>(null)
-  const isVibeOpen = openPopover === "vibe"
   const vibeTriggerRef = useRef<HTMLButtonElement>(null)
   const gesturesTriggerRef = useRef<HTMLButtonElement>(null)
 
@@ -102,21 +101,21 @@ export default function MobilePlayerTriggers({
       <button
         ref={vibeTriggerRef}
         type="button"
-        onClick={() => (isVibeOpen ? closeVibe() : setOpenPopover("vibe"))}
+        onClick={() => (openPopover === "vibe" ? closeVibe() : setOpenPopover("vibe"))}
         aria-haspopup="dialog"
-        aria-expanded={isVibeOpen}
+        aria-expanded={openPopover === "vibe"}
         aria-label={t.player.moodTriggerLabel(moodName)}
         className={`${TRIGGER_CLASS} relative w-[148px] shrink-0 px-[5px] transition-[background-color,border-color] motion-reduce:transition-none`}
-        style={{ borderColor: isVibeOpen ? "transparent" : "rgba(255, 255, 255, 0.4)" }}
+        style={{ borderColor: openPopover === "vibe" ? "transparent" : "rgba(255, 255, 255, 0.4)" }}
       >
         <span
           aria-hidden="true"
           style={{
-            background: isVibeOpen ? spectrumGradient(PLAYER_SPECTRUM[activeMood], 0.55) : undefined,
+            background: spectrumGradient(PLAYER_SPECTRUM[activeMood], 0.55),
             mask: "linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)",
             maskComposite: "exclude",
           }}
-          className={`pointer-events-none absolute -inset-px rounded-[inherit] p-px transition-opacity duration-200 motion-reduce:transition-none ${isVibeOpen ? "opacity-100" : "opacity-0"}`}
+          className={`pointer-events-none absolute -inset-px rounded-[inherit] p-px transition-opacity duration-200 motion-reduce:transition-none ${openPopover === "vibe" ? "opacity-100" : "opacity-0"}`}
         />
         <MoodIcon mood={activeMood} size={34} className="-mx-[3px] shrink-0" />
         <span className="whitespace-nowrap text-[15px]">{moodName}</span>
@@ -140,7 +139,7 @@ export default function MobilePlayerTriggers({
       </button>
 
       <MobileChooseVibePopover
-        open={isVibeOpen}
+        open={openPopover === "vibe"}
         activeMood={activeMood}
         onSelect={handleMoodSelect}
         onClose={closeVibe}

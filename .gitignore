@@ -1,6 +1,7 @@
 node_modules/
 dist/
 build/
+/coverage/
 .cache/
 .env*
 .vite/
@@ -12,3 +13,9 @@ logs/
 .claude-replay.*
 .tmp-*
 .claude/settings.local.json
+
+.vercel
+
+# Local Impeccable configuration and runtime state
+/.impeccable/config.local.json
+/.impeccable/live/server.json

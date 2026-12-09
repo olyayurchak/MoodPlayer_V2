@@ -124,10 +124,14 @@ export const CIRCLE_FILL_STYLE = { backgroundImage: PANEL_FILL_GRADIENT }
  *  Scanning and Vibe Result, so the orb never changes size between those
  *  stages. Desktop keeps its own `size-[491px]`. */
 export const MOBILE_ORB_PX = 248
-export const MOBILE_ORB_STYLE = { ...CIRCLE_FILL_STYLE, width: MOBILE_ORB_PX, height: MOBILE_ORB_PX }
+export const MOBILE_ORB_STYLE = {
+  ...CIRCLE_FILL_STYLE,
+  width: MOBILE_ORB_PX,
+  height: MOBILE_ORB_PX,
+}
 
-// Buffered media time before starting playback.
-const INITIAL_BUFFER_SECONDS = 1.25
+// Media seconds, so 2.5 seconds of video covers about 1.4 seconds at 1.8×.
+const INITIAL_BUFFER_SECONDS = 2.5
 
 export default function CameraPermissionVisual() {
   const mobileOrbRef = useRef<HTMLDivElement>(null)
@@ -140,7 +144,8 @@ export default function CameraPermissionVisual() {
 
     const video = preloadVibeResultVideo()
     video.poster = vibeResultPoster
-    video.className = "scanner-orb-media pointer-events-none absolute inset-0 size-full rounded-full object-cover"
+    video.className =
+      "scanner-orb-media pointer-events-none absolute inset-0 size-full rounded-full object-cover"
     video.setAttribute("aria-hidden", "true")
 
     // Keep the native buffer and playhead when the visible layout changes.
@@ -154,21 +159,55 @@ export default function CameraPermissionVisual() {
     resize.observe(desktopOrb)
 
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)")
-    let playbackRequested = false
+    let active = true
+    let playbackPending = false
+    let playbackStarted = false
+    let playbackBlocked = false
+    let interruptionRetried = false
+    let pausedForMotion = false
     const maybeStart = () => {
-      if (playbackRequested || reducedMotion.matches || video.readyState < video.HAVE_FUTURE_DATA) return
-      const buffered = video.buffered
-      // Only the first continuous range can cover playback from the start.
-      if (!buffered.length || buffered.end(0) - buffered.start(0) < INITIAL_BUFFER_SECONDS) return
-      playbackRequested = true
-      void video.play().catch(() => {})
+      if (!active || playbackPending || playbackBlocked || reducedMotion.matches || video.ended)
+        return
+      if (playbackStarted && !pausedForMotion) return
+      if (!playbackStarted) {
+        if (video.readyState < video.HAVE_FUTURE_DATA) return
+        const buffered = video.buffered
+        // Only the first continuous range can cover playback from the start.
+        if (!buffered.length || buffered.end(0) - buffered.start(0) < INITIAL_BUFFER_SECONDS) return
+      }
+
+      playbackPending = true
+      pausedForMotion = false
+      void video.play().then(
+        () => {
+          if (!active) return
+          playbackPending = false
+          playbackStarted = true
+          // Honor a motion preference reversal that arrived while play() was pending.
+          if (pausedForMotion && !reducedMotion.matches) maybeStart()
+        },
+        (error: unknown) => {
+          if (!active) return
+          playbackPending = false
+          if (!(error instanceof DOMException) || error.name !== "AbortError") {
+            playbackBlocked = true
+          } else if (pausedForMotion) {
+            // An explicit preference reversal can resume after its pause settles.
+            if (!reducedMotion.matches) maybeStart()
+          } else {
+            // Allow one retry on a later media event, with no retry from this callback.
+            playbackBlocked = interruptionRetried
+            interruptionRetried = true
+            if (!playbackBlocked && playbackStarted) pausedForMotion = true
+          }
+        },
+      )
     }
     const applyMotionPreference = () => {
       video.preload = reducedMotion.matches ? "metadata" : "auto"
       if (reducedMotion.matches) {
+        pausedForMotion = playbackPending || (playbackStarted && !video.ended)
         video.pause()
-      } else if (playbackRequested) {
-        void video.play().catch(() => {})
       } else {
         maybeStart()
       }
@@ -180,6 +219,7 @@ export default function CameraPermissionVisual() {
     applyMotionPreference()
     reducedMotion.addEventListener("change", applyMotionPreference)
     return () => {
+      active = false
       reducedMotion.removeEventListener("change", applyMotionPreference)
       video.removeEventListener("progress", maybeStart)
       video.removeEventListener("canplay", maybeStart)
