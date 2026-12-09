@@ -1,115 +1,45 @@
 # MoodPlayer
 
-A responsive browser music player that uses client-side facial-expression signals to suggest one of three music modes — **Happy**, **Melancholic**, or **Chill** — which the user then confirms or overrides manually.
+MoodPlayer is a responsive browser music player that uses facial cues to suggest one of three playlists: **Happy**, **Melancholic**, or **Chill**. The suggestion is experimental and intended for music discovery. It does not assess psychological or emotional state.
 
-> The mood suggestion is experimental. It is a playlist recommendation based on a simple heuristic, not a psychological or emotional diagnosis.
+**Intro → camera permission → face scan → suggested playlist → Player**
 
-## Stack
+Listeners can confirm the suggestion or choose a different mood after the scan. The current entry flow requires camera access. A camera-free entry path remains a product decision.
 
-- React 19
-- TypeScript
-- Vite
-- Tailwind CSS
-- MediaPipe Tasks Vision (Face Landmarker, Gesture Recognizer)
-- Three.js / React Three Fiber (Intro visuals)
-- pnpm
-- Node 24
+## Features and stack
 
-## Local development
+- Three bundled mood playlists, with playback, seeking, volume, shuffle, repeat, and an Up Next queue.
+- Optional hand gestures for playback and track navigation, with equivalent on-screen controls.
+- Browser-side face and gesture processing with MediaPipe Tasks Vision, a Web Audio waveform, and a Three.js / React Three Fiber Intro.
+- React 19, TypeScript, Vite 8, and Tailwind CSS 4.
 
-Prerequisites:
+## Quick start
 
-- Node 24 (declared in `.mise.toml` and `package.json` `engines`)
-- pnpm 10.34.3 (declared in `.mise.toml` and `package.json` `packageManager`; `corepack` can provide it)
-- [Git LFS](https://git-lfs.com/) — all images, audio, and video are stored as LFS objects
+From a fresh clone, use Node 24.x (CI uses 24.15.0), pnpm 10.34.3, and Git LFS. If pnpm is unavailable and Corepack is installed, run `corepack enable` first. The repository declares the pnpm version in `package.json`.
 
-```bash
+```sh
 git lfs install
 git lfs pull
-pnpm install
+node scripts/verify-lfs.mjs
+pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-The dev server listens on `0.0.0.0:8443` (override with `PORT`; `strictPort` is enabled). Camera access requires a secure context: use `http://localhost:8443` locally, or HTTPS when testing from another device.
+Open [http://localhost:8443](http://localhost:8443). Vite uses port 8443 unless `PORT` is set and reports an error if the selected development port is occupied. Camera access requires a secure context. Use localhost for local development or HTTPS on another device.
 
-## Available scripts
+## Verification
 
-| Command | Purpose |
-|---|---|
-| `pnpm dev` | Vite dev server |
-| `pnpm build` | Production build to `dist/` |
-| `pnpm preview` | Serve the production build locally |
-| `pnpm format` | Format with oxfmt |
+- `pnpm check` runs tests, type-checking, and a production build.
+- `pnpm lint` and `pnpm format:check` run the standalone code quality checks.
+- `pnpm test:coverage` reports coverage in the terminal and writes an HTML report under `coverage/`.
+- `pnpm build` creates `dist/`. Stop the development server or select a different port before running `pnpm preview`.
 
-Type-checking has no package script yet:
+The application separates camera ownership, MediaPipe processing, navigation, and audio playback. Regression tests cover lifecycle failures, transition ownership, playlist routing, and playback recovery. Camera frames are processed in the browser, and MediaPipe WASM and model files are fetched from external hosts.
 
-```bash
-pnpm exec tsc --noEmit
-```
+The release candidate at `3aca6675945928fff7b8d3ea7a3b1242a3a9a028` passed hosted Linux CI with **210 tests across 18 suites** and **205 verified Git LFS assets**. Its protected Vercel Preview build also passed. Chrome and Edge were exercised during Stage 08. Authenticated Preview runtime, native Safari and Firefox, physical devices, and screen readers remain pending.
 
-## Architecture
+## Documentation
 
-| Concern | Location |
-|---|---|
-| Screen flow and shared state | `src/App.tsx`, `src/screens/`, `src/hooks/useFadeTransition.ts` |
-| Audio playback (one `HTMLAudioElement` per track) | `src/hooks/usePlayerAudio.ts` |
-| Waveform (Web Audio analyser) | `src/hooks/useWaveformAnalyser.ts` |
-| Camera stream lifecycle | `src/camera/useCameraStream.ts` |
-| MediaPipe facial signal sampling | `src/camera/useFaceLandmarker.ts`, `src/camera/useExpressionSampler.ts` |
-| Mood heuristic / mapping | `src/mood/moodHeuristicV1.ts` |
-| Gesture controls | `src/gestures/` |
-| WebGL Intro | `src/intro3/` |
-| Player UI | `src/components/player/` |
-| Playlists and mood data | `src/data/` |
-| User-facing copy | `src/content/copy.ts` |
-
-Camera processing, mood mapping, gesture recognition, and audio playback are kept in separate hooks/modules; presentation components consume their results rather than owning them.
-
-## Product flow
-
-Intro → Camera Permission → Scan → Vibe Result (confirm or choose another mood) → Player
-
-Camera permission is requested only after an explicit user action. The scan camera stream is released when the user leaves the Camera Permission screen.
-
-## Privacy
-
-- Camera frames are processed client-side by MediaPipe in the browser.
-- Camera frames are not uploaded or persisted (no network upload, no `localStorage`/`sessionStorage`/IndexedDB).
-- One still image from the scan is held in React memory as a data URL for the Vibe Result screen; it is discarded on reload.
-- MediaPipe WASM and model files are fetched at runtime from external hosts (`cdn.jsdelivr.net`, `storage.googleapis.com`).
-
-## Gesture controls
-
-- Opt-in from the Player; off by default.
-- Every gesture has an equivalent on-screen control (Open Palm → Play, Closed Fist → Pause, Thumb Up → Next, Thumb Down → Previous).
-- Raw per-frame recognition is filtered before dispatch: a gesture must be held, fires once per hold, and is subject to a cooldown (`src/gestures/gestureStabilizer.ts`).
-
-## Deployment
-
-Hosted on Vercel (Vite preset, `pnpm install`, `pnpm run build`, output `dist`).
-
-- `develop` → Vercel Preview deployment
-- Verified changes → fast-forward `main`
-- `main` → Production: https://moodplayer-vibe.vercel.app
-- GitHub commit statuses link to the corresponding Vercel deployments.
-- Git LFS must be enabled for Vercel builds; otherwise LFS pointer files are deployed instead of audio and images.
-
-## Browser / device considerations
-
-- Camera requires a secure context (HTTPS or `localhost`).
-- Some Safari/iOS audio edge cases (autoplay, preloading across track changes) still need real-device verification.
-- MediaPipe and WebGL capabilities vary by device and browser.
-- `prefers-reduced-motion` is respected.
-
-No formal browser-support matrix has been tested.
-
-## Known limitations
-
-- Mood classification is a heuristic over facial signals.
-- No automated test coverage yet.
-- MediaPipe WASM and model assets load from external CDNs.
-- The Intro WebGL chunk is relatively large (~950 kB minified).
-
-## Figma Make legacy
-
-The project originated in Figma Make. `.figma/make/site.json` is still retained because the site-configuration plugin in `vite.config.ts` reads it to generate page metadata (title, description, favicon) and `robots.txt`. The remaining `.figma/make/` scripts and dev-only Vite plugins are leftovers from that environment; active development now happens through the standard React/TypeScript/GitHub workflow.
+- [Engineering guide](docs/ENGINEERING.md)
+- [Product brief](PRODUCT.md)
+- [Design system](DESIGN.md)
