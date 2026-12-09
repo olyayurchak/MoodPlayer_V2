@@ -103,8 +103,8 @@ The system is calm, glowing, and intimate rather than flashy or busy — one del
 - Deep navy night-sky field with drifting ambient aurora glows (magenta/violet/blue/navy), never a flat solid background
 - A restrained Mood Gradient signature accent, used primarily for primary actions and active states across the app
 - Soft glass pill and panel surfaces (translucent white fill + backdrop-blur) rather than opaque cards
-- Depth from light, not shadow: elevation reads as a glow, never a dark drop shadow
-- Generous pill radii (`200px`) on every interactive control — no sharp rectangular buttons
+- Soft glow and backdrop blur as the default elevation treatment
+- Rounded controls, with a `200px` pill token for CTAs and pills and a `12px` radius on the desktop Choose Vibe trigger
 - Restrained, purposeful motion only (border-travel hover, idle bubble float, staggered scan pulses) — nothing decorative or continuous without a state to communicate
 
 ## Colors
@@ -152,18 +152,18 @@ The Player uses shared playback state and controls across separate compact and w
 
 ## Elevation & Depth
 
-**Glow-as-elevation.** This system never uses dark box-shadows for depth. Every surface is flat at rest; depth and hierarchy come from two things instead: soft *white* ambient glows under elevated elements (the CTA's `drop-shadow-cta`, the play button's and selected pill's white glow shadow), and `backdrop-blur` glass panels that let the ambient background glow show through, distinguishing "floating" glass surfaces from the flat night-sky field behind them. The gradient border technique (a transparent border + two-layer background-clip) is the system's other depth device: it reads as a lit edge around a panel, not a cast shadow.
+**Glow-as-elevation.** The default elevation treatment uses soft *white* ambient glows under elevated elements (the CTA's `drop-shadow-cta`, the play button's and selected pill's white glow shadow) and `backdrop-blur` glass panels that let the ambient background glow show through, distinguishing "floating" glass surfaces from the flat night-sky field behind them. The gradient border technique (a transparent border + two-layer background-clip) is the system's other depth device: it reads as a lit edge around a panel, not a cast shadow.
 
 ### Shadow Vocabulary
 - **CTA glow** (`0 12px 12px rgb(255 255 255 / 0.1)`): under every primary gradient CTA pill.
 - **Elevated glass glow** (`0px 12px 24px 0px rgba(255,255,255,0.08)`): under the Play/Pause button and the selected mood pill.
 
 ### Named Rules
-**The No-Dark-Shadow Rule.** Nothing in this system casts a dark shadow. Depth is always a soft white glow or a backdrop-blur reveal of the ambient light behind it — never `rgba(0,0,0,...)`.
+**Player shadow exceptions.** The desktop Choose Vibe popover and compact Player popovers use `0 16px 40px rgba(0,0,0,0.45)`. The mobile Up Next sheet uses `0 -16px 32px 0 rgba(0,0,0,0.35)`. The wide and compact gesture toggle thumbs use `0 2px 6px rgba(0,0,0,0.25)`.
 
 ## Shapes
 
-Pill radius (`200px`, effectively a full stadium shape) governs every interactive control: CTA buttons, mood-selector pills, the icon-button row, the play button. Large visual panels (camera preview, scanning frame, Vibe Result photo) use a 2px gradient border rather than a sharp rectangle edge. Decorative mood bubbles are circular masks over square artwork, never square or organic-blob shapes. There are no hard right-angle interactive surfaces anywhere in the system.
+CTAs and mood-selector pills use the `200px` pill token. Transport icon buttons are circular. The desktop Choose Vibe trigger is a rounded tile with a `12px` radius. Large visual panels (camera preview, scanning frame, Vibe Result photo) use a 2px gradient border rather than a sharp rectangle edge. Decorative mood bubbles are circular masks over square artwork, never square or organic-blob shapes. There are no hard right-angle interactive surfaces anywhere in the system.
 
 ## Components
 
@@ -215,14 +215,14 @@ Stage 08 evidence covers Chrome and Edge scenarios. See the [engineering guide](
 
 ### Do:
 - **Do** use the Mood Gradient (`#a64ca6 → #7458b8 → #5576d8`) as the system's restrained signature accent — primarily on primary CTAs, active/selected states, play controls, and other key mood-related accents; on the Player screen, use the approved treatment for the current mood.
-- **Do** convey elevation with a soft white glow or a backdrop-blur reveal of the ambient glow field behind a surface — never a dark shadow.
-- **Do** use pill radius (`200px`) on every interactive control; there are no sharp-cornered buttons in this system.
+- **Do** default to a soft white glow or backdrop blur for elevation. Preserve the documented Player shadow exceptions.
+- **Do** use the `200px` radius for pill-shaped controls and preserve established component-specific radii.
 - **Do** keep `<main>` on Midnight Navy (`#050a18`) on every screen, including during transitions, so no white flash of the browser's default canvas is ever visible.
 - **Do** give every gesture-controlled action a real, equivalent standard UI control (button, slider) — gestures are never the only way to trigger something.
 - **Do** provide a static brighter-border fallback for any hover-only motion effect, for both keyboard focus and `prefers-reduced-motion`.
 - **Do** keep manual mood selection in the post-suggestion flow. Camera-free entry requires a separate product decision.
 
 ### Don't:
-- **Don't** use `rgba(0,0,0,...)` box-shadows anywhere; this system has no dark-shadow vocabulary.
+- **Don't** use dark box-shadows as a general elevation treatment.
 - **Don't** reach for generic SaaS-dashboard, streaming-platform-grid, or glassmorphism-as-decoration patterns — glass and glow exist here to support the mood-scan ritual and the music, not to perform "modern UI."
 - **Don't** describe a mood-suggestion result as psychological fact in copy or UI language — always "suggested," "vibe," or "recommendation."
